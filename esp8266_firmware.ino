@@ -1,0 +1,656 @@
+/**
+ * ╔══════════════════════════════════════════════════════════════════════════╗
+ * ║              V0rtexOS Dongle — ESP8266 Advanced Firmware               ║
+ * ║                          EROFS/ISO Edition v2.0                        ║
+ * ╠══════════════════════════════════════════════════════════════════════════╣
+ * ║  FEATURES                                                               ║
+ * ║  • Multi-SSID fallback       • LED de status (5 padrões)               ║
+ * ║  • Cache LittleFS            • Fingerprint de hardware (ChipID+MAC)    ║
+ * ║  • Heartbeat avançado        • Protocolo Serial bidirecional           ║
+ * ║  • Exponential backoff       • Anti-replay (nonce incremental)         ║
+ * ║  • RTC memory reboot counter • Watchdog de software                    ║
+ * ╠══════════════════════════════════════════════════════════════════════════╣
+ * ║  Board : ESP8266 (NodeMCU v3 / Wemos D1 Mini)                         ║
+ * ║  Baud  : 115200                                                         ║
+ * ║  Flash : 4 MB  (Tools → Flash Size → "4MB (FS:2MB)")                  ║
+ * ║  Libs  : ESP8266WiFi, ESP8266HTTPClient, WiFiClientSecureBearSSL,      ║
+ * ║          LittleFS, Ticker  — todas no ESP8266 Arduino core ≥ 3.1      ║
+ * ╚══════════════════════════════════════════════════════════════════════════╝
+ *
+ * ESTRUTURA DOS ARQUIVOS
+ * ──────────────────────
+ *  esp8266_firmware.ino   — sketch principal
+ *  v0rtex_types.h         — enums e structs (incluído aqui)
+ *
+ * POR QUÊ UM .h SEPARADO?
+ * O Arduino IDE auto-gera protótipos das funções do .ino e os insere logo
+ * após os #includes.  Se LedState ficasse no .ino como código inline, o
+ * protótipo "void setLedState(LedState)" seria gerado ANTES da definição
+ * do enum → "LedState was not declared in this scope".
+ * Colocando os tipos em v0rtex_types.h (um #include normal), eles já estão
+ * disponíveis quando o compilador vê os protótipos auto-gerados.
+ */
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 1 — INCLUDES
+// ADC_MODE DEVE vir depois de user_interface.h e SEM ponto-e-vírgula:
+// expande para uma definição de função (não uma declaração).
+// ═══════════════════════════════════════════════════════════════════════════
+
+#include <Arduino.h>
+#include <ESP8266WiFi.h>
+#include <ESP8266HTTPClient.h>
+#include <WiFiClientSecureBearSSL.h>
+#include <LittleFS.h>
+#include <user_interface.h>   // RTC memory, system_rtc_mem_*
+#include <Ticker.h>
+#include <ESP8266WebServer.h>  // SoftAP fallback web server
+#include "v0rtex_types.h"     // LedState, WifiCredential, RtcData — ANTES dos protótipos
+
+ADC_MODE(ADC_VCC)             // ADC interno mede Vcc do chip; desabilita pino A0
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 2 — CONFIGURAÇÃO (edite antes de flashar)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// Redes Wi-Fi em ordem de prioridade
+static const WifiCredential WIFI_LIST[] = {
+    { "AUGUSTO",       "kripton10"   },
+    { "AUGUSTO_5G",    "kripton10"   },
+    { "V0RTEX_MOBILE", "v0rtex2025"  },
+};
+static const uint8_t WIFI_LIST_COUNT =
+    (uint8_t)(sizeof(WIFI_LIST) / sizeof(WIFI_LIST[0]));
+
+static const char* CONFIG_URL =
+    "https://raw.githubusercontent.com/V0rtexLinux/v0rtex-dongle-config/refs/heads/main/v0rtex_config.json";
+
+static const char* DONGLE_ID = "";   // deixe "" para usar Chip ID automático
+
+// Timeouts e limites
+static const size_t        MAX_PAYLOAD          = 768;
+static const unsigned long HEARTBEAT_MS         = 2000UL;
+static const unsigned long WIFI_TIMEOUT_MS      = 20000UL;
+static const unsigned long HTTP_TIMEOUT_MS      = 10000UL;
+static const uint8_t       HTTP_MAX_RETRIES     = 10;
+static const unsigned long HTTP_RETRY_BASE_MS   = 1500UL;
+static const unsigned long SOFT_WDT_TIMEOUT_MS  = 10000UL;
+static const uint8_t       MAX_WIFI_ROUNDS      = 10;
+
+static const uint8_t  LED_PIN    = LED_BUILTIN;  // GPIO2 no NodeMCU (lógica invertida)
+static const char*    CACHE_FILE = "/v0rtex_cache.json";
+static const uint32_t RTC_MAGIC  = 0xDEADBEEFUL;
+
+// Fallback SoftAP (quando nenhuma rede da lista conecta)
+static const char*         AP_SSID         = "V0RTEX_DONGLE";   // SSID do hotspot de emergência
+static const char*         AP_PASS         = "v0rtex2025";       // senha do hotspot
+static const unsigned long AP_WAIT_MS      = 60000UL;            // aguarda 60 s por POST /config
+// Config embutido usado como ÚLTIMO recurso (edite conforme necessário)
+static const char*         FALLBACK_CONFIG =
+    "{\"authorized\":true,\"source\":\"hardcoded\",\"mode\":\"offline\"}";
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 3 — VARIÁVEIS GLOBAIS
+// ═══════════════════════════════════════════════════════════════════════════
+
+static RtcData       rtcData;
+static unsigned long lastHeartbeat    = 0;
+static unsigned long bootTime         = 0;
+static unsigned long lastLoopActivity = 0;
+static bool          authorized       = false;
+static String        chipFingerprint;
+
+static Ticker              ledTicker;
+static volatile LedState   currentLedState = LED_OFF;
+static volatile bool       ledToggle       = false;
+
+static char    cmdBuf[33] = {0};
+static uint8_t cmdLen     = 0;
+
+// Fallback SoftAP
+static ESP8266WebServer apServer(80);
+static String           pendingConfig;
+static bool             configReceived = false;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 4 — RTC MEMORY
+// ═══════════════════════════════════════════════════════════════════════════
+
+void rtcLoad() {
+    system_rtc_mem_read(64, &rtcData, sizeof(rtcData));
+    if (rtcData.magic != RTC_MAGIC) {
+        rtcData.magic       = RTC_MAGIC;
+        rtcData.rebootCount = 0;
+        rtcData.nonce       = 0;
+    }
+}
+
+void rtcSave() {
+    system_rtc_mem_write(64, &rtcData, sizeof(rtcData));
+}
+
+uint32_t nextNonce() {
+    rtcData.nonce++;
+    rtcSave();
+    return rtcData.nonce;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 5 — LED NÃO-BLOQUEANTE (Ticker ISR)
+// ═══════════════════════════════════════════════════════════════════════════
+
+void ICACHE_RAM_ATTR ledISR() {
+    static const uint8_t SOS[] = {
+        1,0,1,0,1,0,        // S — 3 curtos
+        1,1,0,1,1,0,1,1,0,  // O — 3 longos
+        1,0,1,0,1,0,        // S — 3 curtos
+        0,0,0               // pausa
+    };
+    static uint8_t sosIdx = 0;
+
+    switch (currentLedState) {
+        case LED_OFF:
+            digitalWrite(LED_PIN, HIGH);
+            break;
+        case LED_ON:
+            digitalWrite(LED_PIN, LOW);
+            break;
+        case LED_BLINK_SLOW:
+        case LED_BLINK_FAST:
+            ledToggle = !ledToggle;
+            digitalWrite(LED_PIN, ledToggle ? LOW : HIGH);
+            break;
+        case LED_BLINK_SOS:
+            digitalWrite(LED_PIN, SOS[sosIdx] ? LOW : HIGH);
+            sosIdx = (uint8_t)((sosIdx + 1) %
+                     (sizeof(SOS) / sizeof(SOS[0])));
+            break;
+    }
+}
+
+void setLedState(LedState state) {
+    currentLedState = state;
+    ledTicker.detach();
+    ledToggle = false;
+
+    switch (state) {
+        case LED_OFF:        digitalWrite(LED_PIN, HIGH); break;
+        case LED_ON:         digitalWrite(LED_PIN, LOW);  break;
+        case LED_BLINK_SLOW: ledTicker.attach_ms(500, ledISR); break;
+        case LED_BLINK_FAST: ledTicker.attach_ms(100, ledISR); break;
+        case LED_BLINK_SOS:  ledTicker.attach_ms(150, ledISR); break;
+    }
+}
+
+void blinkN(uint8_t n) {
+    ledTicker.detach();
+    for (uint8_t i = 0; i < n; i++) {
+        digitalWrite(LED_PIN, LOW);  delay(150);
+        digitalWrite(LED_PIN, HIGH); delay(150);
+        ESP.wdtFeed();
+    }
+    setLedState(authorized ? LED_BLINK_SLOW : LED_OFF);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 6 — FRAMES JSON SERIAIS DE SAÍDA
+// ═══════════════════════════════════════════════════════════════════════════
+
+void sendAuthorization(const String& payload) {
+    Serial.print(F("{\"status\":\"AUTHORIZED\","
+                   "\"action\":\"BOOT_LINUX\","
+                   "\"payload\":\""));
+    Serial.print(payload);
+    Serial.print(F("\",\"device_id\":\""));
+    Serial.print(chipFingerprint);
+    Serial.print(F("\",\"reboot_count\":"));
+    Serial.print(rtcData.rebootCount);
+    Serial.print(F(",\"nonce\":"));
+    Serial.print(nextNonce());
+    Serial.println(F("}"));
+}
+
+void sendHeartbeat() {
+    Serial.print(F("{\"status\":\"HEARTBEAT\",\"time\":"));
+    Serial.print(millis());
+    Serial.print(F(",\"uptime\":"));
+    Serial.print((millis() - bootTime) / 1000UL);
+    Serial.print(F(",\"heap\":"));
+    Serial.print(ESP.getFreeHeap());
+    Serial.print(F(",\"heap_frag\":"));
+    Serial.print(ESP.getHeapFragmentation());
+    Serial.print(F(",\"vcc\":"));
+    Serial.print(ESP.getVcc());
+    Serial.print(F(",\"device_id\":\""));
+    Serial.print(chipFingerprint);
+    Serial.print(F("\",\"nonce\":"));
+    Serial.print(nextNonce());
+    Serial.println(F("}"));
+}
+
+void sendError(const char* code, const char* msg) {
+    Serial.print(F("{\"status\":\"ERROR\",\"code\":\""));
+    Serial.print(code);
+    Serial.print(F("\",\"msg\":\""));
+    Serial.print(msg);
+    Serial.print(F("\",\"device_id\":\""));
+    Serial.print(chipFingerprint);
+    Serial.print(F("\",\"nonce\":"));
+    Serial.print(nextNonce());
+    Serial.println(F("}"));
+}
+
+void sendCommandAck(const char* cmd, const char* result) {
+    Serial.print(F("{\"status\":\"ACK\",\"cmd\":\""));
+    Serial.print(cmd);
+    Serial.print(F("\",\"result\":\""));
+    Serial.print(result);
+    Serial.print(F("\",\"nonce\":"));
+    Serial.print(nextNonce());
+    Serial.println(F("}"));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 7 — FINGERPRINT DE HARDWARE
+// ═══════════════════════════════════════════════════════════════════════════
+
+String buildFingerprint() {
+    uint32_t chipId = ESP.getChipId();
+    uint8_t  mac[6];
+    WiFi.macAddress(mac);
+
+    char buf[32];
+    snprintf(buf, sizeof(buf),
+             "%08X:%02X:%02X:%02X:%02X:%02X:%02X",
+             (unsigned)chipId,
+             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+
+    return (strlen(DONGLE_ID) > 0)
+        ? String(DONGLE_ID) + ":" + String(buf)
+        : String(buf);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 8 — CACHE LITTLEFS
+// ═══════════════════════════════════════════════════════════════════════════
+
+bool cacheLoad(String& out) {
+    if (!LittleFS.exists(CACHE_FILE)) return false;
+    File f = LittleFS.open(CACHE_FILE, "r");
+    if (!f) return false;
+    out = f.readString();
+    f.close();
+    return (out.length() > 0);
+}
+
+void cacheSave(const String& data) {
+    File f = LittleFS.open(CACHE_FILE, "w");
+    if (!f) return;
+    f.print(data);
+    f.close();
+}
+
+void cacheClear() {
+    LittleFS.remove(CACHE_FILE);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 9 — WI-FI MULTI-SSID COM EXPONENTIAL BACKOFF
+// ═══════════════════════════════════════════════════════════════════════════
+
+bool trySingleNetwork(const char* ssid, const char* pass) {
+    WiFi.begin(ssid, pass);
+    unsigned long start = millis();
+    while (WiFi.status() != WL_CONNECTED) {
+        if (millis() - start > WIFI_TIMEOUT_MS) {
+            WiFi.disconnect(false);
+            return false;
+        }
+        ESP.wdtFeed();
+        delay(200);
+    }
+    return true;
+}
+
+bool connectWiFiMulti() {
+    WiFi.mode(WIFI_STA);
+    WiFi.setAutoReconnect(false);
+    WiFi.persistent(false);
+
+    for (uint8_t round = 0; round < MAX_WIFI_ROUNDS; round++) {
+        for (uint8_t i = 0; i < WIFI_LIST_COUNT; i++) {
+            if (trySingleNetwork(WIFI_LIST[i].ssid, WIFI_LIST[i].pass))
+                return true;
+            ESP.wdtFeed();
+        }
+        unsigned long end = millis() + (3000UL << round);  // 3s → 6s → 12s
+        while (millis() < end) { ESP.wdtFeed(); delay(100); }
+    }
+    return false;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 10 — DOWNLOAD COM RETRY E BACKOFF
+// ═══════════════════════════════════════════════════════════════════════════
+
+void stripWhitespace(String& s) {
+    String out;
+    out.reserve(s.length());
+    for (unsigned int i = 0; i < s.length(); i++) {
+        char c = s.charAt(i);
+        if (c > ' ' && c <= '~') out += c;
+    }
+    s = out;
+}
+
+String httpGetOnce() {
+    BearSSL::WiFiClientSecure client;
+    client.setInsecure();
+
+    HTTPClient http;
+    http.setTimeout(HTTP_TIMEOUT_MS);
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+
+    String result;
+    if (!http.begin(client, CONFIG_URL)) return result;
+
+    if (http.GET() == HTTP_CODE_OK) {
+        result = http.getString();
+        if (result.length() > MAX_PAYLOAD)
+            result = result.substring(0, MAX_PAYLOAD);
+        stripWhitespace(result);
+    }
+    http.end();
+    return result;
+}
+
+String downloadConfigWithRetry() {
+    unsigned long backoff = HTTP_RETRY_BASE_MS;
+
+    for (uint8_t attempt = 1; attempt <= HTTP_MAX_RETRIES; attempt++) {
+        String result = httpGetOnce();
+        if (result.length() > 0) {
+            cacheSave(result);
+            return result;
+        }
+        if (attempt < HTTP_MAX_RETRIES) {
+            unsigned long end = millis() + backoff;
+            while (millis() < end) { ESP.wdtFeed(); delay(100); }
+            backoff *= 2;
+        }
+    }
+
+    String cached;
+    if (cacheLoad(cached)) {
+        Serial.println(F("{\"status\":\"INFO\",\"msg\":\"USING_CACHED_CONFIG\"}"));
+        return cached;
+    }
+    return "";
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 11 — PROTOCOLO SERIAL BIDIRECIONAL
+// Comandos recebidos do Android (terminados com '\n'):
+//   PING, STATUS, RESET, REVOKE, BLINK:<n>
+// ═══════════════════════════════════════════════════════════════════════════
+
+void processCommand(const char* cmd) {
+    if (strcmp(cmd, "PING") == 0) {
+        sendCommandAck("PING", "PONG");
+
+    } else if (strcmp(cmd, "STATUS") == 0) {
+        Serial.print(F("{\"status\":\"ACK\",\"cmd\":\"STATUS\","
+                       "\"authorized\":"));
+        Serial.print(authorized ? F("true") : F("false"));
+        Serial.print(F(",\"heap\":"));        Serial.print(ESP.getFreeHeap());
+        Serial.print(F(",\"heap_frag\":"));   Serial.print(ESP.getHeapFragmentation());
+        Serial.print(F(",\"uptime\":"));      Serial.print((millis()-bootTime)/1000UL);
+        Serial.print(F(",\"reboot_count\":")); Serial.print(rtcData.rebootCount);
+        Serial.print(F(",\"vcc\":"));         Serial.print(ESP.getVcc());
+        Serial.print(F(",\"device_id\":\""));  Serial.print(chipFingerprint);
+        Serial.print(F("\",\"nonce\":"));     Serial.print(nextNonce());
+        Serial.println(F("}"));
+
+    } else if (strcmp(cmd, "RESET") == 0) {
+        sendCommandAck("RESET", "RESTARTING");
+        delay(100);
+        ESP.restart();
+
+    } else if (strcmp(cmd, "REVOKE") == 0) {
+        cacheClear();
+        sendCommandAck("REVOKE", "CACHE_CLEARED_RESTARTING");
+        delay(100);
+        ESP.restart();
+
+    } else if (strncmp(cmd, "BLINK:", 6) == 0) {
+        uint8_t n = (uint8_t)atoi(cmd + 6);
+        if (n == 0 || n > 20) n = 3;
+        blinkN(n);
+        sendCommandAck("BLINK", "DONE");
+
+    } else {
+        sendError("UNKNOWN_CMD", cmd);
+    }
+}
+
+void readSerialCommands() {
+    while (Serial.available()) {
+        char c = (char)Serial.read();
+        if (c == '\n' || c == '\r') {
+            if (cmdLen > 0) {
+                cmdBuf[cmdLen] = '\0';
+                processCommand(cmdBuf);
+                cmdLen = 0;
+                memset(cmdBuf, 0, sizeof(cmdBuf));
+            }
+        } else if (cmdLen < (uint8_t)(sizeof(cmdBuf) - 1)) {
+            cmdBuf[cmdLen++] = c;
+        } else {
+            cmdLen = 0;
+            memset(cmdBuf, 0, sizeof(cmdBuf));
+        }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 12 — WATCHDOG DE SOFTWARE
+// ═══════════════════════════════════════════════════════════════════════════
+
+void softWdtFeed() {
+    lastLoopActivity = millis();
+    ESP.wdtFeed();
+}
+
+void softWdtCheck() {
+    if (millis() - lastLoopActivity > SOFT_WDT_TIMEOUT_MS) {
+        sendError("SOFT_WDT", "LOOP_HANG_RESTART");
+        delay(50);
+        ESP.restart();
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 13 — MODO FALLBACK: SoftAP + Cache + Hardcoded
+// Hierarquia: 1) Cache LittleFS → 2) POST /config no SoftAP → 3) Hardcoded
+// ═══════════════════════════════════════════════════════════════════════════
+
+void handleApRoot() {
+    apServer.send(200, "application/json",
+        F("{\"status\":\"V0RTEX_DONGLE\","
+          "\"msg\":\"POST /config com payload JSON para configurar\","
+          "\"timeout_s\":60}"));
+}
+
+void handleApConfig() {
+    String body = apServer.arg("plain");
+    stripWhitespace(body);
+    if (body.length() > 0 && body.length() <= MAX_PAYLOAD) {
+        pendingConfig  = body;
+        configReceived = true;
+        cacheSave(pendingConfig);
+        apServer.send(200, "application/json",
+            F("{\"status\":\"OK\",\"msg\":\"Config aceito e salvo no cache\"}"));
+    } else {
+        apServer.send(400, "application/json",
+            F("{\"error\":\"Payload invalido ou vazio\"}"));
+    }
+}
+
+/**
+ * startFallbackAP()
+ * Chamada quando todos os Wi-Fi da lista falham.
+ * Retorna um config JSON por uma das três vias abaixo:
+ *   1) Cache LittleFS (sessão anterior)      — mais rápido
+ *   2) Config enviado via POST /config no AP  — interativo
+ *   3) FALLBACK_CONFIG hardcoded no firmware  — último recurso
+ */
+String startFallbackAP() {
+    // ── Prioridade 1: cache salvo de sessão anterior ──────────────────────
+    String cached;
+    if (cacheLoad(cached)) {
+        Serial.println(F("{\"status\":\"INFO\",\"msg\":\"WIFI_FAIL_USING_CACHE\"}"));
+        return cached;
+    }
+
+    // ── Prioridade 2: SoftAP — aguarda POST /config por AP_WAIT_MS ms ─────
+    WiFi.mode(WIFI_AP);
+    WiFi.softAP(AP_SSID, AP_PASS);
+    IPAddress apIP = WiFi.softAPIP();
+
+    Serial.print(F("{\"status\":\"INFO\",\"msg\":\"SOFTAP_STARTED\","
+                   "\"ssid\":\""));
+    Serial.print(AP_SSID);
+    Serial.print(F("\",\"ip\":\""));
+    Serial.print(apIP.toString());
+    Serial.print(F("\",\"pass\":\""));
+    Serial.print(AP_PASS);
+    Serial.println(F("\",\"wait_s\":60}"));
+
+    setLedState(LED_BLINK_SOS);
+
+    configReceived = false;
+    pendingConfig  = "";
+
+    apServer.on("/",       HTTP_GET,  handleApRoot);
+    apServer.on("/config", HTTP_POST, handleApConfig);
+    apServer.begin();
+
+    unsigned long apStart = millis();
+    while (!configReceived && (millis() - apStart < AP_WAIT_MS)) {
+        apServer.handleClient();
+        ESP.wdtFeed();
+        delay(10);
+    }
+
+    apServer.stop();
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_OFF);
+
+    if (configReceived && pendingConfig.length() > 0) {
+        Serial.println(F("{\"status\":\"INFO\",\"msg\":\"USING_POSTED_CONFIG\"}"));
+        return pendingConfig;
+    }
+
+    // ── Prioridade 3: config hardcoded embutido no firmware ───────────────
+    Serial.println(F("{\"status\":\"INFO\",\"msg\":\"USING_HARDCODED_FALLBACK\"}"));
+    return String(FALLBACK_CONFIG);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SETUP
+// ═══════════════════════════════════════════════════════════════════════════
+
+void setup() {
+    Serial.begin(115200);
+    delay(50);
+
+    pinMode(LED_PIN, OUTPUT);
+    setLedState(LED_BLINK_FAST);
+
+    rtcLoad();
+    rtcData.rebootCount++;
+    rtcSave();
+
+    if (!LittleFS.begin()) { LittleFS.format(); LittleFS.begin(); }
+
+    bootTime         = millis();
+    lastLoopActivity = millis();
+
+    WiFi.mode(WIFI_STA);
+    chipFingerprint = buildFingerprint();
+
+    Serial.print(F("{\"status\":\"BOOTING\",\"fw_version\":\"2.0\","
+                   "\"device_id\":\""));
+    Serial.print(chipFingerprint);
+    Serial.print(F("\",\"reboot_count\":"));
+    Serial.print(rtcData.rebootCount);
+    Serial.println(F("}"));
+
+    softWdtFeed();
+
+    // ── Wi-Fi ──────────────────────────────────────────────────────────────
+    setLedState(LED_BLINK_SLOW);
+
+    if (!connectWiFiMulti()) {
+        setLedState(LED_BLINK_SOS);
+        sendError("WIFI_FAIL", "All networks failed — entering fallback mode");
+        softWdtFeed();
+
+        // Cascata de fallback: cache → SoftAP POST → hardcoded
+        String fallbackCfg = startFallbackAP();
+        if (fallbackCfg.length() == 0) {
+            sendError("CONFIG_FAIL", "No config available — restarting in 30s");
+            for (int i = 0; i < 300; i++) { ESP.wdtFeed(); delay(100); }
+            ESP.restart();
+        }
+
+        softWdtFeed();
+        sendAuthorization(fallbackCfg);
+        authorized    = true;
+        lastHeartbeat = millis();
+        setLedState(LED_BLINK_SLOW);
+        return;  // pula download normal e entra direto no loop()
+    }
+
+    softWdtFeed();
+
+    // ── Download ───────────────────────────────────────────────────────────
+    setLedState(LED_BLINK_FAST);
+
+    String cfg = downloadConfigWithRetry();
+    if (cfg.length() == 0) {
+        setLedState(LED_BLINK_SOS);
+        sendError("CONFIG_FAIL", "Download failed and no cache — restarting in 30s");
+        for (int i = 0; i < 300; i++) { ESP.wdtFeed(); delay(100); }
+        ESP.restart();
+    }
+
+    softWdtFeed();
+
+    // ── Autorização ────────────────────────────────────────────────────────
+    sendAuthorization(cfg);
+    authorized = true;
+
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+
+    setLedState(LED_BLINK_SLOW);
+    lastHeartbeat = millis();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// LOOP
+// ═══════════════════════════════════════════════════════════════════════════
+
+void loop() {
+    softWdtFeed();
+    readSerialCommands();
+
+    if (millis() - lastHeartbeat >= HEARTBEAT_MS) {
+        lastHeartbeat = millis();
+        sendHeartbeat();
+    }
+
+    softWdtCheck();
+    yield();
+}

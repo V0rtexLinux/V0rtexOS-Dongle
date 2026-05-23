@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "Ot6W5GyGMLQH61IuRIjOp"
+uri = "file://V0rtexDongle.zip"
+type = "unspecified"
+title = "V0rtexOS Dongle APK (app-release.apk)"

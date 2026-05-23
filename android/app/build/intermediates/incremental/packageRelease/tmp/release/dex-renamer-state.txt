@@ -1,0 +1,4 @@
+#Sat May 23 21:51:40 GMT 2026
+base.0=/home/runner/workspace/android/app/build/intermediates/dex/release/minifyReleaseWithR8/classes.dex
+path.0=classes.dex
+renamed.0=classes.dex

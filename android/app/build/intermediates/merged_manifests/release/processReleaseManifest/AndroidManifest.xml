@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    V0rtexOS Dongle — Android Manifest Snippet
+    ============================================
+    Drop this into your full AndroidManifest.xml.
+    Key points:
+      • FOREGROUND_SERVICE + START_STICKY keep UsbSerialService alive.
+      • USB_DEVICE_ATTACHED intent-filter wakes the app the moment the dongle
+        is plugged into the OTG port — no user tap required.
+      • device-filter.xml whitelists CH340, CP2102, and FTDI VID/PID pairs.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.v0rtex.dongle"
+    android:versionCode="1"
+    android:versionName="1.0" >
+
+    <uses-sdk
+        android:minSdkVersion="26"
+        android:targetSdkVersion="34" />
+
+    <!-- USB Host mode (OTG) -->
+    <uses-feature
+        android:name="android.hardware.usb.host"
+        android:required="true" />
+
+    <!-- Foreground service keeps the Serial listener alive -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Required to mount/unmount tmpfs (needs root on the Android shell side) -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application
+        android:allowBackup="false"
+        android:extractNativeLibs="false"
+        android:label="V0rtexOS Dongle"
+        android:supportsRtl="true" >
+
+        <!--
+             Transparent launcher activity: only purpose is to receive the
+             USB_DEVICE_ATTACHED broadcast and hand off to UsbSerialService.
+        -->
+        <activity
+            android:name="com.v0rtex.dongle.DongleEntryActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.NoDisplay" >
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+
+            <!--
+                android.hardware.usb.action.USB_DEVICE_ATTACHED must point to
+                a meta-data resource that lists the allowed VID/PID pairs.
+                The system will only deliver the intent if the plugged device
+                matches one of the entries in device_filter.xml.
+            -->
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/device_filter" />
+        </activity>
+
+        <!-- Background foreground service: runs the Serial listener loop. -->
+        <service
+            android:name="com.v0rtex.dongle.UsbSerialService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse" />
+    </application>
+
+</manifest>

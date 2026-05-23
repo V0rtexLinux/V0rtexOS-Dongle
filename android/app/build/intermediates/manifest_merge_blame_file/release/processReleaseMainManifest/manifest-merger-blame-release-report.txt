@@ -1,0 +1,94 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<!--
+3    V0rtexOS Dongle — Android Manifest Snippet
+4    ============================================
+5    Drop this into your full AndroidManifest.xml.
+6    Key points:
+7      • FOREGROUND_SERVICE + START_STICKY keep UsbSerialService alive.
+8      • USB_DEVICE_ATTACHED intent-filter wakes the app the moment the dongle
+9        is plugged into the OTG port — no user tap required.
+10      • device-filter.xml whitelists CH340, CP2102, and FTDI VID/PID pairs.
+11-->
+12<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+13    package="com.v0rtex.dongle"
+14    android:versionCode="1"
+15    android:versionName="1.0" >
+16
+17    <uses-sdk
+18        android:minSdkVersion="26"
+19        android:targetSdkVersion="34" />
+20
+21    <!-- USB Host mode (OTG) -->
+22    <uses-feature
+22-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:16:5-86
+23        android:name="android.hardware.usb.host"
+23-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:16:19-59
+24        android:required="true" />
+24-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:16:60-83
+25
+26    <!-- Foreground service keeps the Serial listener alive -->
+27    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+27-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:19:5-77
+27-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:19:22-74
+28    <!-- Required to mount/unmount tmpfs (needs root on the Android shell side) -->
+29    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+29-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:21:5-81
+29-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:21:22-78
+30
+31    <application
+31-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:23:5-57:19
+32        android:allowBackup="false"
+32-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:25:9-36
+33        android:extractNativeLibs="false"
+34        android:label="V0rtexOS Dongle"
+34-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:24:9-40
+35        android:supportsRtl="true" >
+35-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:26:9-35
+36
+37        <!--
+38             Transparent launcher activity: only purpose is to receive the
+39             USB_DEVICE_ATTACHED broadcast and hand off to UsbSerialService.
+40        -->
+41        <activity
+41-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:30:9-49:20
+42            android:name="com.v0rtex.dongle.DongleEntryActivity"
+42-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:31:13-48
+43            android:exported="true"
+43-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:32:13-36
+44            android:launchMode="singleTask"
+44-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:33:13-44
+45            android:theme="@android:style/Theme.NoDisplay" >
+45-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:34:13-59
+46            <intent-filter>
+46-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:36:13-38:29
+47                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+47-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:37:17-90
+47-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:37:25-87
+48            </intent-filter>
+49
+50            <!--
+51                android.hardware.usb.action.USB_DEVICE_ATTACHED must point to
+52                a meta-data resource that lists the allowed VID/PID pairs.
+53                The system will only deliver the intent if the plugged device
+54                matches one of the entries in device_filter.xml.
+55            -->
+56            <meta-data
+56-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:46:13-48:57
+57                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+57-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:47:17-79
+58                android:resource="@xml/device_filter" />
+58-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:48:17-54
+59        </activity>
+60
+61        <!-- Background foreground service: runs the Serial listener loop. -->
+62        <service
+62-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:52:9-55:58
+63            android:name="com.v0rtex.dongle.UsbSerialService"
+63-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:53:13-45
+64            android:exported="false"
+64-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:54:13-37
+65            android:foregroundServiceType="specialUse" />
+65-->/home/runner/workspace/android/app/src/main/AndroidManifest.xml:55:13-55
+66    </application>
+67
+68</manifest>

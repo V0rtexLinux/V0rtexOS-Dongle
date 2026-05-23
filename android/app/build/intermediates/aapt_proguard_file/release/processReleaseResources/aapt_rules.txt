@@ -1,0 +1,2 @@
+-keep class com.v0rtex.dongle.DongleEntryActivity { <init>(); }
+-keep class com.v0rtex.dongle.UsbSerialService { <init>(); }

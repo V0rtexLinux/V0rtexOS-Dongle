@@ -1,0 +1,6 @@
+[
+    {
+        "merged": "com.v0rtex.dongle.app-release-5:/xml_device_filter.xml.flat",
+        "source": "com.v0rtex.dongle.app-main-6:/xml/device_filter.xml"
+    }
+]

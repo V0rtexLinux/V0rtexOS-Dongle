@@ -1,0 +1,1 @@
+com.v0rtex.dongle:xml/device_filter = 0x7f010000

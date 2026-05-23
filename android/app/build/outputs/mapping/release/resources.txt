@@ -1,0 +1,7 @@
+@xml/device_filter : reachable=true
+
+The root reachable resources are:
+ xml:device_filter:2130771968
+Unused resources are: 
+
+Resource shrinking did not work (grew from 1782 to 1838); using original instead

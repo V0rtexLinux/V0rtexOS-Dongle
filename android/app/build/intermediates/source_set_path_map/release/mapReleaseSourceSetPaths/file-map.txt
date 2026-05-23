@@ -1,0 +1,8 @@
+com.v0rtex.dongle.app-pngs-0 /home/runner/workspace/android/app/build/generated/res/pngs/release
+com.v0rtex.dongle.app-resValues-1 /home/runner/workspace/android/app/build/generated/res/resValues/release
+com.v0rtex.dongle.app-packageReleaseResources-2 /home/runner/workspace/android/app/build/intermediates/incremental/release/packageReleaseResources/merged.dir
+com.v0rtex.dongle.app-packageReleaseResources-3 /home/runner/workspace/android/app/build/intermediates/incremental/release/packageReleaseResources/stripped.dir
+com.v0rtex.dongle.app-merged-not-compiled-resources-4 /home/runner/workspace/android/app/build/intermediates/merged-not-compiled-resources/release
+com.v0rtex.dongle.app-release-5 /home/runner/workspace/android/app/build/intermediates/merged_res/release/mergeReleaseResources
+com.v0rtex.dongle.app-main-6 /home/runner/workspace/android/app/src/main/res
+com.v0rtex.dongle.app-release-7 /home/runner/workspace/android/app/src/release/res

@@ -1,0 +1,18 @@
+<lint-module
+    format="1"
+    dir="/home/runner/workspace/android/app"
+    name=":app"
+    type="APP"
+    maven="V0rtexDongle:app:"
+    agpVersion="8.3.2"
+    buildFolder="build"
+    bootClassPath="/home/runner/android-sdk/platforms/android-34/android.jar:/home/runner/android-sdk/build-tools/34.0.0/core-lambda-stubs.jar"
+    javaSourceLevel="11"
+    compileTarget="android-34">
+  <lintOptions
+      abortOnError="true"
+      absolutePaths="true"
+      checkReleaseBuilds="true"
+      explainIssues="true"/>
+  <variant name="release"/>
+</lint-module>

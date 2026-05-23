@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    V0rtexOS Dongle — USB Device Filter
+    =====================================
+    Android's USB Host subsystem delivers USB_DEVICE_ATTACHED only for VID/PID
+    pairs listed here.  Entries below cover the three most common USB-to-Serial
+    bridge chips used on ESP8266 development boards:
+
+      • CH340 / CH341  — cheap "blue pill" clones, NodeMCU v2, many Wemos variants
+      • CP2102 / CP2104 — SiLabs, NodeMCU v3, Adafruit Feather HUZZAH
+      • FT232R / FT231X — FTDI originals, SparkFun ESP Thing
+
+    Add extra <usb-device> entries for any other chip your specific board uses.
+-->
+<resources>
+
+    <!-- ─────────────────────────────────────────────────────────────────────
+         WCH CH340 / CH341
+         VID: 0x1A86  (6790 decimal)
+    ──────────────────────────────────────────────────────────────────────── -->
+    <!-- CH340G — most common variant on clone boards -->
+    <usb-device vendor-id="6790" product-id="29987" />   <!-- 0x1A86 / 0x7523 -->
+    <!-- CH341A — also shows up on some programmatic boards -->
+    <usb-device vendor-id="6790" product-id="21795" />   <!-- 0x1A86 / 0x5523 -->
+
+    <!-- ─────────────────────────────────────────────────────────────────────
+         Silicon Labs CP2102 / CP2104 / CP2105
+         VID: 0x10C4  (4292 decimal)
+    ──────────────────────────────────────────────────────────────────────── -->
+    <!-- CP2102 / CP2104 — single-port USB-to-UART bridge -->
+    <usb-device vendor-id="4292" product-id="60000" />   <!-- 0x10C4 / 0xEA60 -->
+    <!-- CP2105 — dual-port variant -->
+    <usb-device vendor-id="4292" product-id="60016" />   <!-- 0x10C4 / 0xEA70 -->
+
+    <!-- ─────────────────────────────────────────────────────────────────────
+         FTDI FT232R / FT231X
+         VID: 0x0403  (1027 decimal)
+    ──────────────────────────────────────────────────────────────────────── -->
+    <!-- FT232R — classic single-channel UART -->
+    <usb-device vendor-id="1027" product-id="24577" />   <!-- 0x0403 / 0x6001 -->
+    <!-- FT231X — low-cost FT232R successor -->
+    <usb-device vendor-id="1027" product-id="24596" />   <!-- 0x0403 / 0x6014 -->
+    <!-- FT2232H — dual channel, occasionally seen on dev boards -->
+    <usb-device vendor-id="1027" product-id="24592" />   <!-- 0x0403 / 0x6010 -->
+
+</resources>

@@ -1,0 +1,2 @@
+-keep class com.v0rtex.dongle.** { *; }
+-keepclassmembers class com.v0rtex.dongle.** { *; }

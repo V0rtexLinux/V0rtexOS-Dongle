@@ -45,6 +45,7 @@
 #include <user_interface.h>   // RTC memory, system_rtc_mem_*
 #include <Ticker.h>
 #include <ESP8266WebServer.h>  // SoftAP fallback web server
+#include <bearssl/bearssl_hash.h>  // SHA-256 nativo do BearSSL (sem biblioteca extra)
 #include "v0rtex_types.h"     // LedState, WifiCredential, RtcData — ANTES dos protótipos
 
 ADC_MODE(ADC_VCC)             // ADC interno mede Vcc do chip; desabilita pino A0
@@ -295,6 +296,146 @@ void cacheClear() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 8A — EXTRAÇÃO DE CAMPO STRING DE JSON SIMPLES
+// Sem ArduinoJson: busca literal de "key":"value" na string JSON.
+// Retorna "" se a chave não existir.
+// ═══════════════════════════════════════════════════════════════════════════
+
+String extractJsonString(const String& json, const char* key) {
+    String needle = String('"') + key + "\":\"";
+    int idx = json.indexOf(needle);
+    if (idx < 0) return "";
+    idx += (int)needle.length();
+    int end = json.indexOf('"', idx);
+    if (end < 0) return "";
+    return json.substring(idx, end);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 8B — SHA-256 DE ARQUIVO EM CHUNKS (sem estourar a RAM)
+//
+// Usa br_sha256_context do BearSSL (já linkado pelo WiFiClientSecureBearSSL).
+// Lê o arquivo em blocos de SHA256_CHUNK_BYTES para manter o consumo de heap
+// abaixo de ~300 B extras além da estrutura br_sha256_context (~96 B).
+// Retorna string hexadecimal de 64 chars (minúsculas) ou "" em caso de erro.
+// ═══════════════════════════════════════════════════════════════════════════
+
+static const size_t SHA256_CHUNK_BYTES = 256;  // 256 B → seguro p/ ~30 KB heap livre
+
+String sha256File(const String& path) {
+    File f = LittleFS.open(path, "r");
+    if (!f) return "";
+
+    br_sha256_context ctx;
+    br_sha256_init(&ctx);
+
+    static uint8_t chunk[SHA256_CHUNK_BYTES];  // static: não ocupa stack
+    while (f.available()) {
+        size_t n = f.read(chunk, sizeof(chunk));
+        if (n > 0) br_sha256_update(&ctx, chunk, n);
+        ESP.wdtFeed();  // evita reset do WDT em arquivos grandes
+    }
+    f.close();
+
+    uint8_t digest[32];
+    br_sha256_out(&ctx, digest);
+
+    char hex[65];
+    for (uint8_t i = 0; i < 32; i++) {
+        snprintf(hex + i * 2, 3, "%02x", digest[i]);
+    }
+    hex[64] = '\0';
+    return String(hex);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 8C — VARREDURA RECURSIVA DO LITTLEFS COM COMPARAÇÃO SHA-256
+//
+// scanDirForHash() — percorre um diretório recursivamente.
+//   • Para cada arquivo: computa SHA-256 em chunks e compara com targetHash.
+//   • Emite um frame JSON por arquivo examinado (status FILE_MATCH ou FILE_SCAN).
+//   • Para na primeira coincidência (found = true).
+//
+// sha256ScanFS() — ponto de entrada público: inicia em "/" e reporta resultado.
+// ═══════════════════════════════════════════════════════════════════════════
+
+static void scanDirForHash(const String& dirPath,
+                           const String& targetHash,
+                           bool&         found,
+                           String&       foundPath) {
+    if (found) return;  // já achou — não continua
+
+    Dir dir = LittleFS.openDir(dirPath);
+    while (dir.next() && !found) {
+        ESP.wdtFeed();
+
+        // Monta o caminho completo evitando barra dupla
+        String entryPath = (dirPath == "/")
+                           ? String("/") + dir.fileName()
+                           : dirPath + "/" + dir.fileName();
+
+        if (dir.isDirectory()) {
+            scanDirForHash(entryPath, targetHash, found, foundPath);
+        } else {
+            String hash = sha256File(entryPath);
+
+            // Frame JSON por arquivo
+            Serial.print(F("{\"status\":\"FILE_SCAN\",\"path\":\""));
+            Serial.print(entryPath);
+            Serial.print(F("\",\"sha256\":\""));
+            Serial.print(hash);
+            Serial.print(F("\",\"size\":"));
+            Serial.print(dir.fileSize());
+            Serial.println(F("}"));
+
+            if (hash.length() == 64 && hash.equalsIgnoreCase(targetHash)) {
+                found     = true;
+                foundPath = entryPath;
+            }
+        }
+    }
+}
+
+/**
+ * sha256ScanFS(targetHash)
+ *
+ * Varre recursivamente todo o LittleFS procurando um arquivo cujo
+ * SHA-256 coincida com targetHash (case-insensitive).
+ *
+ * Emite frames JSON durante a varredura e um frame SCAN_RESULT ao final.
+ * Retorna true se o arquivo foi encontrado, false caso contrário.
+ */
+bool sha256ScanFS(const String& targetHash) {
+    if (targetHash.length() != 64) {
+        sendError("SHA256_SCAN", "target hash must be 64 hex chars");
+        return false;
+    }
+
+    Serial.print(F("{\"status\":\"SCAN_START\",\"target_sha256\":\""));
+    Serial.print(targetHash);
+    Serial.println(F("\"}"));
+
+    bool   found     = false;
+    String foundPath = "";
+
+    scanDirForHash("/", targetHash, found, foundPath);
+
+    // Frame de resultado final
+    Serial.print(F("{\"status\":\"SCAN_RESULT\",\"found\":"));
+    Serial.print(found ? F("true") : F("false"));
+    if (found) {
+        Serial.print(F(",\"path\":\""));
+        Serial.print(foundPath);
+        Serial.print('"');
+    }
+    Serial.print(F(",\"target_sha256\":\""));
+    Serial.print(targetHash);
+    Serial.println(F("\"}"));
+
+    return found;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // BLOCO 9 — WI-FI MULTI-SSID COM EXPONENTIAL BACKOFF
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -427,6 +568,13 @@ void processCommand(const char* cmd) {
         if (n == 0 || n > 20) n = 3;
         blinkN(n);
         sendCommandAck("BLINK", "DONE");
+
+    } else if (strncmp(cmd, "SCAN:", 5) == 0) {
+        // Comando: SCAN:<sha256_hex_64chars>
+        // Varre todo o LittleFS em busca do arquivo cujo SHA-256 coincida.
+        String targetHash = String(cmd + 5);
+        targetHash.trim();
+        sha256ScanFS(targetHash);
 
     } else {
         sendError("UNKNOWN_CMD", cmd);
@@ -626,6 +774,16 @@ void setup() {
     }
 
     softWdtFeed();
+
+    // ── SHA-256 scan automático (se config contém "target_sha256") ─────────
+    {
+        String targetHash = extractJsonString(cfg, "target_sha256");
+        if (targetHash.length() == 64) {
+            softWdtFeed();
+            sha256ScanFS(targetHash);
+            softWdtFeed();
+        }
+    }
 
     // ── Autorização ────────────────────────────────────────────────────────
     sendAuthorization(cfg);

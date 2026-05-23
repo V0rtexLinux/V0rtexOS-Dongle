@@ -1,4 +1,552 @@
-TTP_CODE_OK) {
+/**
+ * ╔══════════════════════════════════════════════════════════════════════════╗
+ * ║              V0rtexOS Dongle — ESP8266 Advanced Firmware               ║
+ * ║                          EROFS/ISO Edition v2.0                        ║
+ * ╠══════════════════════════════════════════════════════════════════════════╣
+ * ║  FEATURES                                                               ║
+ * ║  • Multi-SSID fallback       • LED de status (5 padrões)               ║
+ * ║  • Cache LittleFS            • Fingerprint de hardware (ChipID+MAC)    ║
+ * ║  • Heartbeat avançado        • Protocolo Serial bidirecional           ║
+ * ║  • Exponential backoff       • Anti-replay (nonce incremental)         ║
+ * ║  • RTC memory reboot counter • Watchdog de software                    ║
+ * ╠══════════════════════════════════════════════════════════════════════════╣
+ * ║  Board : ESP8266 (NodeMCU v3 / Wemos D1 Mini)                         ║
+ * ║  Baud  : 115200                                                         ║
+ * ║  Flash : 4 MB  (Tools → Flash Size → "4MB (FS:2MB)")                  ║
+ * ║  Libs  : ESP8266WiFi, ESP8266HTTPClient, WiFiClientSecureBearSSL,      ║
+ * ║          LittleFS, Ticker  — todas no ESP8266 Arduino core ≥ 3.1      ║
+ * ╚══════════════════════════════════════════════════════════════════════════╝
+ *
+ * ESTRUTURA DOS ARQUIVOS
+ * ──────────────────────
+ *  esp8266_firmware.ino   — sketch principal
+ *  v0rtex_types.h         — enums e structs (incluído aqui)
+ *
+ * POR QUÊ UM .h SEPARADO?
+ * O Arduino IDE auto-gera protótipos das funções do .ino e os insere logo
+ * após os #includes.  Se LedState ficasse no .ino como código inline, o
+ * protótipo "void setLedState(LedState)" seria gerado ANTES da definição
+ * do enum → "LedState was not declared in this scope".
+ * Colocando os tipos em v0rtex_types.h (um #include normal), eles já estão
+ * disponíveis quando o compilador vê os protótipos auto-gerados.
+ */
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 1 — INCLUDES
+// ADC_MODE DEVE vir depois de user_interface.h e SEM ponto-e-vírgula:
+// expande para uma definição de função (não uma declaração).
+// ═══════════════════════════════════════════════════════════════════════════
+
+#include <Arduino.h>
+#include <ESP8266WiFi.h>
+#include <ESP8266HTTPClient.h>
+#include <WiFiClientSecureBearSSL.h>
+#include <LittleFS.h>
+#include <user_interface.h>   // RTC memory, system_rtc_mem_*
+#include <Ticker.h>
+#include <ESP8266WebServer.h>  // SoftAP fallback web server
+#include <bearssl/bearssl_hash.h>  // SHA-256 nativo do BearSSL (sem biblioteca extra)
+#include "v0rtex_types.h"     // LedState, WifiCredential, RtcData — ANTES dos protótipos
+
+ADC_MODE(ADC_VCC)             // ADC interno mede Vcc do chip; desabilita pino A0
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 2 — CONFIGURAÇÃO (edite antes de flashar)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// Redes Wi-Fi em ordem de prioridade
+static const WifiCredential WIFI_LIST[] = {
+    { "AUGUSTO",       "kripton10"   },
+    { "AUGUSTO_5G",    "kripton10"   },
+    { "V0RTEX_MOBILE", "v0rtex2025"  },
+};
+static const uint8_t WIFI_LIST_COUNT =
+    (uint8_t)(sizeof(WIFI_LIST) / sizeof(WIFI_LIST[0]));
+
+static const char* CONFIG_URL =
+    "https://raw.githubusercontent.com/V0rtexLinux/v0rtex-dongle-config/refs/heads/main/v0rtex_config.json";
+
+static const char* DONGLE_ID = "";   // deixe "" para usar Chip ID automático
+
+// Timeouts e limites
+static const size_t        MAX_PAYLOAD          = 768;
+static const unsigned long HEARTBEAT_MS         = 2000UL;
+static const unsigned long WIFI_TIMEOUT_MS      = 20000UL;
+static const unsigned long HTTP_TIMEOUT_MS      = 10000UL;
+static const uint8_t       HTTP_MAX_RETRIES     = 10;
+static const unsigned long HTTP_RETRY_BASE_MS   = 1500UL;
+static const unsigned long SOFT_WDT_TIMEOUT_MS  = 10000UL;
+static const uint8_t       MAX_WIFI_ROUNDS      = 10;
+
+static const uint8_t  LED_PIN      = LED_BUILTIN;       // GPIO2 no NodeMCU (lógica invertida)
+static const char*    CACHE_FILE   = "/v0rtex_cache.json";
+static const char*    WIFI_EX_FILE = "/wifi_extra.cfg";  // rede salva via comando ADDWIFI
+static const uint32_t RTC_MAGIC    = 0xDEADBEEFUL;
+
+// Fallback SoftAP (quando nenhuma rede da lista conecta)
+static const char*         AP_SSID         = "V0RTEX_DONGLE";   // SSID do hotspot de emergência
+static const char*         AP_PASS         = "v0rtex2025";       // senha do hotspot
+static const unsigned long AP_WAIT_MS      = 60000UL;            // aguarda 60 s por POST /config
+// Config embutido usado como ÚLTIMO recurso (edite conforme necessário)
+static const char*         FALLBACK_CONFIG =
+    "{\"authorized\":true,\"source\":\"hardcoded\",\"mode\":\"offline\"}";
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 3 — VARIÁVEIS GLOBAIS
+// ═══════════════════════════════════════════════════════════════════════════
+
+static RtcData       rtcData;
+static unsigned long lastHeartbeat    = 0;
+static unsigned long bootTime         = 0;
+static unsigned long lastLoopActivity = 0;
+static bool          authorized       = false;
+static String        chipFingerprint;
+
+static Ticker              ledTicker;
+static volatile LedState   currentLedState = LED_OFF;
+static volatile bool       ledToggle       = false;
+
+// Buffer de 128 bytes: SSID (max 32) + '|' + senha (max 63) + prefixo "ADDWIFI:" + '\0'
+static char    cmdBuf[128] = {0};
+static uint8_t cmdLen      = 0;
+
+// Fallback SoftAP
+static ESP8266WebServer apServer(80);
+static String           pendingConfig;
+static bool             configReceived = false;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 4 — RTC MEMORY
+// ═══════════════════════════════════════════════════════════════════════════
+
+void rtcLoad() {
+    system_rtc_mem_read(64, &rtcData, sizeof(rtcData));
+    if (rtcData.magic != RTC_MAGIC) {
+        rtcData.magic       = RTC_MAGIC;
+        rtcData.rebootCount = 0;
+        rtcData.nonce       = 0;
+    }
+}
+
+void rtcSave() {
+    system_rtc_mem_write(64, &rtcData, sizeof(rtcData));
+}
+
+uint32_t nextNonce() {
+    rtcData.nonce++;
+    rtcSave();
+    return rtcData.nonce;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 5 — LED NÃO-BLOQUEANTE (Ticker ISR)
+// ═══════════════════════════════════════════════════════════════════════════
+
+void ICACHE_RAM_ATTR ledISR() {
+    static const uint8_t SOS[] = {
+        1,0,1,0,1,0,        // S — 3 curtos
+        1,1,0,1,1,0,1,1,0,  // O — 3 longos
+        1,0,1,0,1,0,        // S — 3 curtos
+        0,0,0               // pausa
+    };
+    static uint8_t sosIdx = 0;
+
+    switch (currentLedState) {
+        case LED_OFF:
+            digitalWrite(LED_PIN, HIGH);
+            break;
+        case LED_ON:
+            digitalWrite(LED_PIN, LOW);
+            break;
+        case LED_BLINK_SLOW:
+        case LED_BLINK_FAST:
+            ledToggle = !ledToggle;
+            digitalWrite(LED_PIN, ledToggle ? LOW : HIGH);
+            break;
+        case LED_BLINK_SOS:
+            digitalWrite(LED_PIN, SOS[sosIdx] ? LOW : HIGH);
+            sosIdx = (uint8_t)((sosIdx + 1) %
+                     (sizeof(SOS) / sizeof(SOS[0])));
+            break;
+    }
+}
+
+void setLedState(LedState state) {
+    currentLedState = state;
+    ledTicker.detach();
+    ledToggle = false;
+
+    switch (state) {
+        case LED_OFF:        digitalWrite(LED_PIN, HIGH); break;
+        case LED_ON:         digitalWrite(LED_PIN, LOW);  break;
+        case LED_BLINK_SLOW: ledTicker.attach_ms(500, ledISR); break;
+        case LED_BLINK_FAST: ledTicker.attach_ms(100, ledISR); break;
+        case LED_BLINK_SOS:  ledTicker.attach_ms(150, ledISR); break;
+    }
+}
+
+void blinkN(uint8_t n) {
+    ledTicker.detach();
+    for (uint8_t i = 0; i < n; i++) {
+        digitalWrite(LED_PIN, LOW);  delay(150);
+        digitalWrite(LED_PIN, HIGH); delay(150);
+        ESP.wdtFeed();
+    }
+    setLedState(authorized ? LED_BLINK_SLOW : LED_OFF);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 6 — FRAMES JSON SERIAIS DE SAÍDA
+// ═══════════════════════════════════════════════════════════════════════════
+
+void sendAuthorization(const String& payload) {
+    Serial.print(F("{\"status\":\"AUTHORIZED\","
+                   "\"action\":\"BOOT_LINUX\","
+                   "\"payload\":\""));
+    Serial.print(payload);
+    Serial.print(F("\",\"device_id\":\""));
+    Serial.print(chipFingerprint);
+    Serial.print(F("\",\"reboot_count\":"));
+    Serial.print(rtcData.rebootCount);
+    Serial.print(F(",\"nonce\":"));
+    Serial.print(nextNonce());
+    Serial.println(F("}"));
+}
+
+void sendHeartbeat() {
+    Serial.print(F("{\"status\":\"HEARTBEAT\",\"time\":"));
+    Serial.print(millis());
+    Serial.print(F(",\"uptime\":"));
+    Serial.print((millis() - bootTime) / 1000UL);
+    Serial.print(F(",\"heap\":"));
+    Serial.print(ESP.getFreeHeap());
+    Serial.print(F(",\"heap_frag\":"));
+    Serial.print(ESP.getHeapFragmentation());
+    Serial.print(F(",\"vcc\":"));
+    Serial.print(ESP.getVcc());
+    Serial.print(F(",\"device_id\":\""));
+    Serial.print(chipFingerprint);
+    Serial.print(F("\",\"nonce\":"));
+    Serial.print(nextNonce());
+    Serial.println(F("}"));
+}
+
+void sendError(const char* code, const char* msg) {
+    Serial.print(F("{\"status\":\"ERROR\",\"code\":\""));
+    Serial.print(code);
+    Serial.print(F("\",\"msg\":\""));
+    Serial.print(msg);
+    Serial.print(F("\",\"device_id\":\""));
+    Serial.print(chipFingerprint);
+    Serial.print(F("\",\"nonce\":"));
+    Serial.print(nextNonce());
+    Serial.println(F("}"));
+}
+
+void sendCommandAck(const char* cmd, const char* result) {
+    Serial.print(F("{\"status\":\"ACK\",\"cmd\":\""));
+    Serial.print(cmd);
+    Serial.print(F("\",\"result\":\""));
+    Serial.print(result);
+    Serial.print(F("\",\"nonce\":"));
+    Serial.print(nextNonce());
+    Serial.println(F("}"));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 7 — FINGERPRINT DE HARDWARE
+// ═══════════════════════════════════════════════════════════════════════════
+
+String buildFingerprint() {
+    uint32_t chipId = ESP.getChipId();
+    uint8_t  mac[6];
+    WiFi.macAddress(mac);
+
+    char buf[32];
+    snprintf(buf, sizeof(buf),
+             "%08X:%02X:%02X:%02X:%02X:%02X:%02X",
+             (unsigned)chipId,
+             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+
+    return (strlen(DONGLE_ID) > 0)
+        ? String(DONGLE_ID) + ":" + String(buf)
+        : String(buf);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 8 — CACHE LITTLEFS
+// ═══════════════════════════════════════════════════════════════════════════
+
+bool cacheLoad(String& out) {
+    if (!LittleFS.exists(CACHE_FILE)) return false;
+    File f = LittleFS.open(CACHE_FILE, "r");
+    if (!f) return false;
+    out = f.readString();
+    f.close();
+    return (out.length() > 0);
+}
+
+void cacheSave(const String& data) {
+    File f = LittleFS.open(CACHE_FILE, "w");
+    if (!f) return;
+    f.print(data);
+    f.close();
+}
+
+void cacheClear() {
+    LittleFS.remove(CACHE_FILE);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 8D — REDE WI-FI EXTRA (persistida no LittleFS via comando ADDWIFI)
+//
+// Formato do arquivo /wifi_extra.cfg:
+//   linha 1: SSID
+//   linha 2: senha
+//
+// wifiExtraSave(ssid, pass) — grava no LittleFS
+// wifiExtraLoad(ssid, pass) — lê do LittleFS; retorna false se não existir
+// wifiExtraClear()          — remove o arquivo
+// ═══════════════════════════════════════════════════════════════════════════
+
+bool wifiExtraLoad(String& ssid, String& pass) {
+    if (!LittleFS.exists(WIFI_EX_FILE)) return false;
+    File f = LittleFS.open(WIFI_EX_FILE, "r");
+    if (!f) return false;
+    ssid = f.readStringUntil('\n');
+    pass = f.readStringUntil('\n');
+    f.close();
+    ssid.trim();
+    pass.trim();
+    return (ssid.length() > 0);
+}
+
+void wifiExtraSave(const String& ssid, const String& pass) {
+    File f = LittleFS.open(WIFI_EX_FILE, "w");
+    if (!f) return;
+    f.println(ssid);
+    f.println(pass);
+    f.close();
+}
+
+void wifiExtraClear() {
+    LittleFS.remove(WIFI_EX_FILE);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 8A — EXTRAÇÃO DE CAMPO STRING DE JSON SIMPLES
+// Sem ArduinoJson: busca literal de "key":"value" na string JSON.
+// Retorna "" se a chave não existir.
+// ═══════════════════════════════════════════════════════════════════════════
+
+String extractJsonString(const String& json, const char* key) {
+    String needle = String('"') + key + "\":\"";
+    int idx = json.indexOf(needle);
+    if (idx < 0) return "";
+    idx += (int)needle.length();
+    int end = json.indexOf('"', idx);
+    if (end < 0) return "";
+    return json.substring(idx, end);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 8B — SHA-256 DE ARQUIVO EM CHUNKS (sem estourar a RAM)
+//
+// Usa br_sha256_context do BearSSL (já linkado pelo WiFiClientSecureBearSSL).
+// Lê o arquivo em blocos de SHA256_CHUNK_BYTES para manter o consumo de heap
+// abaixo de ~300 B extras além da estrutura br_sha256_context (~96 B).
+// Retorna string hexadecimal de 64 chars (minúsculas) ou "" em caso de erro.
+// ═══════════════════════════════════════════════════════════════════════════
+
+static const size_t SHA256_CHUNK_BYTES = 256;  // 256 B → seguro p/ ~30 KB heap livre
+
+String sha256File(const String& path) {
+    File f = LittleFS.open(path, "r");
+    if (!f) return "";
+
+    br_sha256_context ctx;
+    br_sha256_init(&ctx);
+
+    static uint8_t chunk[SHA256_CHUNK_BYTES];  // static: não ocupa stack
+    while (f.available()) {
+        size_t n = f.read(chunk, sizeof(chunk));
+        if (n > 0) br_sha256_update(&ctx, chunk, n);
+        ESP.wdtFeed();  // evita reset do WDT em arquivos grandes
+    }
+    f.close();
+
+    uint8_t digest[32];
+    br_sha256_out(&ctx, digest);
+
+    char hex[65];
+    for (uint8_t i = 0; i < 32; i++) {
+        snprintf(hex + i * 2, 3, "%02x", digest[i]);
+    }
+    hex[64] = '\0';
+    return String(hex);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 8C — VARREDURA RECURSIVA DO LITTLEFS COM COMPARAÇÃO SHA-256
+//
+// scanDirForHash() — percorre um diretório recursivamente.
+//   • Para cada arquivo: computa SHA-256 em chunks e compara com targetHash.
+//   • Emite um frame JSON por arquivo examinado (status FILE_MATCH ou FILE_SCAN).
+//   • Para na primeira coincidência (found = true).
+//
+// sha256ScanFS() — ponto de entrada público: inicia em "/" e reporta resultado.
+// ═══════════════════════════════════════════════════════════════════════════
+
+static void scanDirForHash(const String& dirPath,
+                           const String& targetHash,
+                           bool&         found,
+                           String&       foundPath) {
+    if (found) return;  // já achou — não continua
+
+    Dir dir = LittleFS.openDir(dirPath);
+    while (dir.next() && !found) {
+        ESP.wdtFeed();
+
+        // Monta o caminho completo evitando barra dupla
+        String entryPath = (dirPath == "/")
+                           ? String("/") + dir.fileName()
+                           : dirPath + "/" + dir.fileName();
+
+        if (dir.isDirectory()) {
+            scanDirForHash(entryPath, targetHash, found, foundPath);
+        } else {
+            String hash = sha256File(entryPath);
+
+            // Frame JSON por arquivo
+            Serial.print(F("{\"status\":\"FILE_SCAN\",\"path\":\""));
+            Serial.print(entryPath);
+            Serial.print(F("\",\"sha256\":\""));
+            Serial.print(hash);
+            Serial.print(F("\",\"size\":"));
+            Serial.print(dir.fileSize());
+            Serial.println(F("}"));
+
+            if (hash.length() == 64 && hash.equalsIgnoreCase(targetHash)) {
+                found     = true;
+                foundPath = entryPath;
+            }
+        }
+    }
+}
+
+/**
+ * sha256ScanFS(targetHash)
+ *
+ * Varre recursivamente todo o LittleFS procurando um arquivo cujo
+ * SHA-256 coincida com targetHash (case-insensitive).
+ *
+ * Emite frames JSON durante a varredura e um frame SCAN_RESULT ao final.
+ * Retorna true se o arquivo foi encontrado, false caso contrário.
+ */
+bool sha256ScanFS(const String& targetHash) {
+    if (targetHash.length() != 64) {
+        sendError("SHA256_SCAN", "target hash must be 64 hex chars");
+        return false;
+    }
+
+    Serial.print(F("{\"status\":\"SCAN_START\",\"target_sha256\":\""));
+    Serial.print(targetHash);
+    Serial.println(F("\"}"));
+
+    bool   found     = false;
+    String foundPath = "";
+
+    scanDirForHash("/", targetHash, found, foundPath);
+
+    // Frame de resultado final
+    Serial.print(F("{\"status\":\"SCAN_RESULT\",\"found\":"));
+    Serial.print(found ? F("true") : F("false"));
+    if (found) {
+        Serial.print(F(",\"path\":\""));
+        Serial.print(foundPath);
+        Serial.print('"');
+    }
+    Serial.print(F(",\"target_sha256\":\""));
+    Serial.print(targetHash);
+    Serial.println(F("\"}"));
+
+    return found;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 9 — WI-FI MULTI-SSID COM EXPONENTIAL BACKOFF
+// ═══════════════════════════════════════════════════════════════════════════
+
+bool trySingleNetwork(const char* ssid, const char* pass) {
+    WiFi.begin(ssid, pass);
+    unsigned long start = millis();
+    while (WiFi.status() != WL_CONNECTED) {
+        if (millis() - start > WIFI_TIMEOUT_MS) {
+            WiFi.disconnect(false);
+            return false;
+        }
+        ESP.wdtFeed();
+        delay(200);
+    }
+    return true;
+}
+
+bool connectWiFiMulti() {
+    WiFi.mode(WIFI_STA);
+    WiFi.setAutoReconnect(false);
+    WiFi.persistent(false);
+
+    // Tenta primeiro a rede salva dinamicamente via ADDWIFI (prioridade máxima)
+    {
+        String exSsid, exPass;
+        if (wifiExtraLoad(exSsid, exPass)) {
+            Serial.print(F("{\"status\":\"INFO\",\"msg\":\"TRYING_EXTRA_WIFI\",\"ssid\":\""));
+            Serial.print(exSsid);
+            Serial.println(F("\"}"));
+            if (trySingleNetwork(exSsid.c_str(), exPass.c_str())) return true;
+            ESP.wdtFeed();
+        }
+    }
+
+    // Percorre as redes hardcoded com exponential backoff
+    for (uint8_t round = 0; round < MAX_WIFI_ROUNDS; round++) {
+        for (uint8_t i = 0; i < WIFI_LIST_COUNT; i++) {
+            if (trySingleNetwork(WIFI_LIST[i].ssid, WIFI_LIST[i].pass))
+                return true;
+            ESP.wdtFeed();
+        }
+        unsigned long end = millis() + (3000UL << round);  // 3s → 6s → 12s
+        while (millis() < end) { ESP.wdtFeed(); delay(100); }
+    }
+    return false;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 10 — DOWNLOAD COM RETRY E BACKOFF
+// ═══════════════════════════════════════════════════════════════════════════
+
+void stripWhitespace(String& s) {
+    String out;
+    out.reserve(s.length());
+    for (unsigned int i = 0; i < s.length(); i++) {
+        char c = s.charAt(i);
+        if (c > ' ' && c <= '~') out += c;
+    }
+    s = out;
+}
+
+String httpGetOnce() {
+    BearSSL::WiFiClientSecure client;
+    client.setInsecure();
+
+    HTTPClient http;
+    http.setTimeout(HTTP_TIMEOUT_MS);
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+
+    String result;
+    if (!http.begin(client, CONFIG_URL)) return result;
+
+    if (http.GET() == HTTP_CODE_OK) {
         result = http.getString();
         if (result.length() > MAX_PAYLOAD)
             result = result.substring(0, MAX_PAYLOAD);
@@ -35,7 +583,15 @@ String downloadConfigWithRetry() {
 // ═══════════════════════════════════════════════════════════════════════════
 // BLOCO 11 — PROTOCOLO SERIAL BIDIRECIONAL
 // Comandos recebidos do Android (terminados com '\n'):
-//   PING, STATUS, RESET, REVOKE, BLINK:<n>
+//
+//   PING                      → ACK PONG
+//   STATUS                    → JSON com heap, uptime, vcc, etc.
+//   RESET                     → reinicia o ESP8266
+//   REVOKE                    → apaga cache LittleFS e reinicia
+//   BLINK:<n>                 → pisca LED n vezes (1-20)
+//   SCAN:<sha256_64hex>       → varre LittleFS e compara SHA-256 de cada arquivo
+//   ADDWIFI:<ssid>|<senha>    → salva rede Wi-Fi no LittleFS (prioridade máxima no boot)
+//   DELWIFI                   → remove rede Wi-Fi salva
 // ═══════════════════════════════════════════════════════════════════════════
 
 void processCommand(const char* cmd) {
@@ -78,6 +634,39 @@ void processCommand(const char* cmd) {
         String targetHash = String(cmd + 5);
         targetHash.trim();
         sha256ScanFS(targetHash);
+
+    } else if (strncmp(cmd, "ADDWIFI:", 8) == 0) {
+        // Comando: ADDWIFI:<ssid>|<senha>
+        // Salva a rede no LittleFS — será tentada com prioridade máxima no próximo boot.
+        // O separador '|' é usado para distinguir SSID de senha (evita conflito com ':').
+        const char* payload = cmd + 8;
+        const char* sep     = strchr(payload, '|');
+        if (sep == nullptr || sep == payload) {
+            sendError("ADDWIFI", "formato invalido — use ADDWIFI:<ssid>|<senha>");
+        } else {
+            String ssid = String(payload).substring(0, (int)(sep - payload));
+            String pass = String(sep + 1);
+            ssid.trim();
+            pass.trim();
+            if (ssid.length() == 0 || ssid.length() > 32) {
+                sendError("ADDWIFI", "SSID invalido (1-32 chars)");
+            } else if (pass.length() > 63) {
+                sendError("ADDWIFI", "senha muito longa (max 63 chars)");
+            } else {
+                wifiExtraSave(ssid, pass);
+                Serial.print(F("{\"status\":\"ACK\",\"cmd\":\"ADDWIFI\","
+                               "\"result\":\"SAVED\",\"ssid\":\""));
+                Serial.print(ssid);
+                Serial.print(F("\",\"nonce\":"));
+                Serial.print(nextNonce());
+                Serial.println(F("}"));
+            }
+        }
+
+    } else if (strcmp(cmd, "DELWIFI") == 0) {
+        // Remove a rede extra salva no LittleFS
+        wifiExtraClear();
+        sendCommandAck("DELWIFI", "EXTRA_WIFI_REMOVED");
 
     } else {
         sendError("UNKNOWN_CMD", cmd);

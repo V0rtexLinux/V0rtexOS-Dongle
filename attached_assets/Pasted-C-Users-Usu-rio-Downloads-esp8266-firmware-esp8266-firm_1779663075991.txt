@@ -1,0 +1,38 @@
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:283:13: error: variable or field 'renderFace' declared void
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:283:24: error: 'FaceState' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:283:40: error: expected primary-expression before 'bool'
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:283:52: error: expected primary-expression before 'const'
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:358:6: error: variable or field 'setFace' declared void
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:358:14: error: 'FaceState' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:358:30: error: expected primary-expression before 'const'
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:139:8: error: 'FaceState' does not name a type
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:283:13: error: variable or field 'renderFace' declared void
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:283:24: error: 'FaceState' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:283:40: error: expected primary-expression before 'bool'
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:283:52: error: expected primary-expression before 'const'
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino: In function 'void oledSetup()':
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:353:16: error: 'FACE_BOOT' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:353:5: error: 'renderFace' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino: At global scope:
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:358:6: error: variable or field 'setFace' declared void
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:358:14: error: 'FaceState' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:358:30: error: expected primary-expression before 'const'
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino: In function 'void oledTick()':
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:377:24: error: 'curFace' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:377:13: error: 'renderFace' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:384:24: error: 'curFace' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:384:13: error: 'renderFace' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino: In function 'String startFallbackAP()':
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:949:13: error: 'FACE_SOFTAP' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:949:5: error: 'setFace' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino: In function 'void setup()':
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:1026:13: error: 'FACE_WIFI' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:1026:5: error: 'setFace' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:1030:17: error: 'FACE_ERROR' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:1044:17: error: 'FACE_OK' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:1055:13: error: 'FACE_DOWNLOAD' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:1060:17: error: 'FACE_ERROR' was not declared in this scope
+C:\Users\Usuário\Downloads\esp8266_firmware\esp8266_firmware.ino:1080:13: error: 'FACE_OK' was not declared in this scope
+exit status 1
+
+Compilation error: variable or field 'renderFace' declared void

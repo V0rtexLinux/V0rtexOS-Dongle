@@ -3,8 +3,8 @@
 # min_api: 26
 # common_typos_disable
 # {"id":"com.android.tools.r8.mapping","version":"2.2"}
-# pg_map_id: d034bb9
-# pg_map_hash: SHA-256 d034bb96a59748c86a7d716775b287b01589be2693a6f31f844c1a9ef9915c4b
+# pg_map_id: 8c02ae4
+# pg_map_hash: SHA-256 8c02ae416423581e5eae318b4bc0572224bd29c1d4cc3545e576f5c6d92682e9
 androidx.annotation.Keep -> a.a:
 # {"id":"sourceFile","fileName":"Keep.kt"}
 com.v0rtex.dongle.DongleEntryActivity -> com.v0rtex.dongle.DongleEntryActivity:
@@ -25,152 +25,161 @@ com.v0rtex.dongle.DongleEntryActivity -> com.v0rtex.dongle.DongleEntryActivity:
     74:77:void onCreate(android.os.Bundle):58:58 -> onCreate
 com.v0rtex.dongle.UsbSerialService -> com.v0rtex.dongle.UsbSerialService:
 # {"id":"sourceFile","fileName":"UsbSerialService.java"}
-    0:2:void <init>():46:46 -> <init>
-    3:10:void <init>():72:72 -> <init>
-    11:19:void <init>():73:73 -> <init>
-    20:22:void <init>():74:74 -> <init>
+    0:2:void <init>():47:47 -> <init>
+    3:10:void <init>():73:73 -> <init>
+    11:19:void <init>():74:74 -> <init>
+    20:22:void <init>():75:75 -> <init>
     0:3:void $r8$lambda$CU74ga0jF73x2_DDJ1OL7WmrYl4(com.v0rtex.dongle.UsbSerialService):0:0 -> a
       # {"id":"com.android.tools.r8.synthesized"}
     0:3:void $r8$lambda$G3mqBgEZZQqfvR_5hBPnMjE2jUY(java.lang.String):0:0 -> b
       # {"id":"com.android.tools.r8.synthesized"}
-    0:6:android.app.Notification buildNotification(java.lang.String):416:416 -> buildNotification
-    7:12:android.app.Notification buildNotification(java.lang.String):418:418 -> buildNotification
-    13:19:android.app.Notification buildNotification(java.lang.String):419:419 -> buildNotification
-    20:24:android.app.Notification buildNotification(java.lang.String):420:420 -> buildNotification
-    25:28:android.app.Notification buildNotification(java.lang.String):421:421 -> buildNotification
-    29:33:android.app.Notification buildNotification(java.lang.String):422:422 -> buildNotification
+    0:6:android.app.Notification buildNotification(java.lang.String):422:422 -> buildNotification
+    7:12:android.app.Notification buildNotification(java.lang.String):424:424 -> buildNotification
+    13:19:android.app.Notification buildNotification(java.lang.String):425:425 -> buildNotification
+    20:24:android.app.Notification buildNotification(java.lang.String):426:426 -> buildNotification
+    25:28:android.app.Notification buildNotification(java.lang.String):427:427 -> buildNotification
+    29:33:android.app.Notification buildNotification(java.lang.String):428:428 -> buildNotification
     0:3:void $r8$lambda$x8vroNszQwIbwMJ8cQpTdVZ9TLE(com.v0rtex.dongle.UsbSerialService):0:0 -> c
       # {"id":"com.android.tools.r8.synthesized"}
-    0:9:void createNotificationChannel():405:405 -> createNotificationChannel
-    10:14:void createNotificationChannel():407:407 -> createNotificationChannel
-    15:22:void createNotificationChannel():408:408 -> createNotificationChannel
-    23:26:void createNotificationChannel():409:409 -> createNotificationChannel
-    0:8:void lambda$startWatchdog$0():301:301 -> lambda$startWatchdog$0
-    9:25:void lambda$startWatchdog$0():302:302 -> lambda$startWatchdog$0
-    26:49:void lambda$startWatchdog$0():304:304 -> lambda$startWatchdog$0
-    50:70:void lambda$startWatchdog$0():305:305 -> lambda$startWatchdog$0
-    0:15:void lambda$triggerErofsParasiteBoot$1(java.lang.String):328:328 -> lambda$triggerErofsParasiteBoot$1
-    16:30:void lambda$triggerErofsParasiteBoot$1(java.lang.String):330:330 -> lambda$triggerErofsParasiteBoot$1
-    31:35:void lambda$triggerErofsParasiteBoot$1(java.lang.String):333:333 -> lambda$triggerErofsParasiteBoot$1
-    36:56:void lambda$triggerErofsParasiteBoot$1(java.lang.String):335:335 -> lambda$triggerErofsParasiteBoot$1
-    57:60:void lambda$triggerErofsParasiteBoot$1(java.lang.String):336:336 -> lambda$triggerErofsParasiteBoot$1
-    61:64:void lambda$triggerErofsParasiteBoot$1(java.lang.String):337:337 -> lambda$triggerErofsParasiteBoot$1
-    65:68:void lambda$triggerErofsParasiteBoot$1(java.lang.String):340:340 -> lambda$triggerErofsParasiteBoot$1
-    69:72:void lambda$triggerErofsParasiteBoot$1(java.lang.String):341:341 -> lambda$triggerErofsParasiteBoot$1
-    73:75:void lambda$triggerErofsParasiteBoot$1(java.lang.String):342:342 -> lambda$triggerErofsParasiteBoot$1
-    76:90:void lambda$triggerErofsParasiteBoot$1(java.lang.String):343:343 -> lambda$triggerErofsParasiteBoot$1
-    91:93:void lambda$triggerErofsParasiteBoot$1(java.lang.String):345:345 -> lambda$triggerErofsParasiteBoot$1
-    94:97:void lambda$triggerErofsParasiteBoot$1(java.lang.String):347:347 -> lambda$triggerErofsParasiteBoot$1
-    98:119:void lambda$triggerErofsParasiteBoot$1(java.lang.String):348:348 -> lambda$triggerErofsParasiteBoot$1
-    120:128:void lambda$triggerErofsParasiteBoot$1(java.lang.String):340:340 -> lambda$triggerErofsParasiteBoot$1
-    129:150:void lambda$triggerErofsParasiteBoot$1(java.lang.String):351:351 -> lambda$triggerErofsParasiteBoot$1
-    0:2:void onCreate():85:85 -> onCreate
-    3:5:void onCreate():86:86 -> onCreate
-    6:16:void onCreate():87:87 -> onCreate
-    0:4:void onDestroy():111:111 -> onDestroy
-    5:8:void onDestroy():112:112 -> onDestroy
-    3:6:int onStartCommand(android.content.Intent,int,int):92:92 -> onStartCommand
-    7:14:int onStartCommand(android.content.Intent,int,int):94:94 -> onStartCommand
-    15:18:int onStartCommand(android.content.Intent,int,int):95:95 -> onStartCommand
-    19:23:int onStartCommand(android.content.Intent,int,int):96:96 -> onStartCommand
-    24:27:int onStartCommand(android.content.Intent,int,int):97:97 -> onStartCommand
-    28:48:int onStartCommand(android.content.Intent,int,int):101:101 -> onStartCommand
-    49:52:int onStartCommand(android.content.Intent,int,int):102:102 -> onStartCommand
-    6:13:void openSerialPort(android.hardware.usb.UsbDevice):120:120 -> openSerialPort
-    14:21:void openSerialPort(android.hardware.usb.UsbDevice):122:122 -> openSerialPort
-    22:26:void openSerialPort(android.hardware.usb.UsbDevice):123:123 -> openSerialPort
-    27:30:void openSerialPort(android.hardware.usb.UsbDevice):124:124 -> openSerialPort
-    31:38:void openSerialPort(android.hardware.usb.UsbDevice):128:128 -> openSerialPort
-    39:43:void openSerialPort(android.hardware.usb.UsbDevice):130:130 -> openSerialPort
-    44:48:void openSerialPort(android.hardware.usb.UsbDevice):131:131 -> openSerialPort
-    49:51:void openSerialPort(android.hardware.usb.UsbDevice):136:136 -> openSerialPort
-    52:57:void openSerialPort(android.hardware.usb.UsbDevice):138:138 -> openSerialPort
-    58:61:void openSerialPort(android.hardware.usb.UsbDevice):139:139 -> openSerialPort
-    62:67:void openSerialPort(android.hardware.usb.UsbDevice):140:140 -> openSerialPort
-    68:73:void openSerialPort(android.hardware.usb.UsbDevice):141:141 -> openSerialPort
-    74:77:void openSerialPort(android.hardware.usb.UsbDevice):142:142 -> openSerialPort
-    78:84:void openSerialPort(android.hardware.usb.UsbDevice):143:143 -> openSerialPort
-    85:92:void openSerialPort(android.hardware.usb.UsbDevice):144:144 -> openSerialPort
-    93:99:void openSerialPort(android.hardware.usb.UsbDevice):145:145 -> openSerialPort
-    100:103:void openSerialPort(android.hardware.usb.UsbDevice):151:151 -> openSerialPort
-    104:108:void openSerialPort(android.hardware.usb.UsbDevice):152:152 -> openSerialPort
-    109:113:void openSerialPort(android.hardware.usb.UsbDevice):153:153 -> openSerialPort
-    114:118:void openSerialPort(android.hardware.usb.UsbDevice):154:154 -> openSerialPort
-    119:123:void openSerialPort(android.hardware.usb.UsbDevice):161:161 -> openSerialPort
-    124:137:void openSerialPort(android.hardware.usb.UsbDevice):167:167 -> openSerialPort
-    138:156:void openSerialPort(android.hardware.usb.UsbDevice):170:170 -> openSerialPort
-    157:161:void openSerialPort(android.hardware.usb.UsbDevice):172:172 -> openSerialPort
-    162:166:void openSerialPort(android.hardware.usb.UsbDevice):173:173 -> openSerialPort
-    167:169:void openSerialPort(android.hardware.usb.UsbDevice):175:175 -> openSerialPort
-    170:173:void openSerialPort(android.hardware.usb.UsbDevice):176:176 -> openSerialPort
-    0:26:void parseFrame(java.lang.String):237:237 -> parseFrame
-    27:31:void parseFrame(java.lang.String):239:239 -> parseFrame
-    32:37:void parseFrame(java.lang.String):240:240 -> parseFrame
-    38:99:void parseFrame(java.lang.String):242:242 -> parseFrame
-    100:108:void parseFrame(java.lang.String):285:285 -> parseFrame
-    109:133:void parseFrame(java.lang.String):280:280 -> parseFrame
-    134:142:void parseFrame(java.lang.String):274:274 -> parseFrame
-    143:164:void parseFrame(java.lang.String):275:275 -> parseFrame
-    165:170:void parseFrame(java.lang.String):245:245 -> parseFrame
-    171:183:void parseFrame(java.lang.String):246:246 -> parseFrame
-    184:189:void parseFrame(java.lang.String):250:250 -> parseFrame
-    190:195:void parseFrame(java.lang.String):251:251 -> parseFrame
-    196:201:void parseFrame(java.lang.String):252:252 -> parseFrame
-    202:206:void parseFrame(java.lang.String):258:258 -> parseFrame
-    207:212:void parseFrame(java.lang.String):259:259 -> parseFrame
-    213:218:void parseFrame(java.lang.String):261:261 -> parseFrame
-    219:224:void parseFrame(java.lang.String):262:262 -> parseFrame
-    225:229:void parseFrame(java.lang.String):266:266 -> parseFrame
-    230:231:void parseFrame(java.lang.String):267:267 -> parseFrame
-    232:236:void parseFrame(java.lang.String):268:268 -> parseFrame
-    237:240:void parseFrame(java.lang.String):269:269 -> parseFrame
-    241:270:void parseFrame(java.lang.String):289:289 -> parseFrame
-    2:3:void readLoop():191:191 -> readLoop
-    4:8:void readLoop():192:192 -> readLoop
-    9:18:void readLoop():194:194 -> readLoop
-    19:35:void readLoop():197:197 -> readLoop
-    36:44:void readLoop():207:207 -> readLoop
-    45:52:void readLoop():209:209 -> readLoop
-    53:55:void readLoop():210:210 -> readLoop
-    56:65:void readLoop():211:211 -> readLoop
-    66:72:void readLoop():213:213 -> readLoop
-    73:93:void readLoop():199:199 -> readLoop
-    94:115:void readLoop():200:200 -> readLoop
-    116:121:void readLoop():217:217 -> readLoop
-    0:5:void startReaderThread():184:184 -> startReaderThread
-    6:19:void startReaderThread():185:185 -> startReaderThread
-    20:22:void startReaderThread():186:186 -> startReaderThread
-    23:28:void startReaderThread():187:187 -> startReaderThread
-    0:8:void startWatchdog():298:298 -> startWatchdog
-    9:14:void startWatchdog():299:299 -> startWatchdog
-    15:33:void startWatchdog():300:300 -> startWatchdog
-    0:12:void triggerErofsParasiteBoot(java.lang.String):325:325 -> triggerErofsParasiteBoot
-    13:16:void triggerErofsParasiteBoot(java.lang.String):353:353 -> triggerErofsParasiteBoot
-    7:18:void triggerKillSwitch(java.lang.String):371:371 -> triggerKillSwitch
-    19:35:void triggerKillSwitch(java.lang.String):373:373 -> triggerKillSwitch
-    36:40:void triggerKillSwitch(java.lang.String):374:374 -> triggerKillSwitch
-    41:50:void triggerKillSwitch(java.lang.String):376:376 -> triggerKillSwitch
-    51:57:void triggerKillSwitch(java.lang.String):377:377 -> triggerKillSwitch
-    58:64:void triggerKillSwitch(java.lang.String):379:379 -> triggerKillSwitch
-    65:80:void triggerKillSwitch(java.lang.String):384:384 -> triggerKillSwitch
-    81:84:void triggerKillSwitch(java.lang.String):385:385 -> triggerKillSwitch
-    85:88:void triggerKillSwitch(java.lang.String):386:386 -> triggerKillSwitch
-    89:96:void triggerKillSwitch(java.lang.String):387:387 -> triggerKillSwitch
-    97:118:void triggerKillSwitch(java.lang.String):388:388 -> triggerKillSwitch
-    119:121:void triggerKillSwitch(java.lang.String):389:389 -> triggerKillSwitch
-    122:129:void triggerKillSwitch(java.lang.String):390:390 -> triggerKillSwitch
-    130:150:void triggerKillSwitch(java.lang.String):392:392 -> triggerKillSwitch
-    151:152:void triggerKillSwitch(java.lang.String):395:395 -> triggerKillSwitch
-    153:155:void triggerKillSwitch(java.lang.String):396:396 -> triggerKillSwitch
-    156:159:void triggerKillSwitch(java.lang.String):397:397 -> triggerKillSwitch
-    0:8:void updateNotification(java.lang.String):426:426 -> updateNotification
-    9:16:void updateNotification(java.lang.String):427:427 -> updateNotification
+    0:9:void createNotificationChannel():411:411 -> createNotificationChannel
+    10:14:void createNotificationChannel():413:413 -> createNotificationChannel
+    15:22:void createNotificationChannel():414:414 -> createNotificationChannel
+    23:26:void createNotificationChannel():415:415 -> createNotificationChannel
+    0:8:void lambda$startWatchdog$0():307:307 -> lambda$startWatchdog$0
+    9:25:void lambda$startWatchdog$0():308:308 -> lambda$startWatchdog$0
+    26:49:void lambda$startWatchdog$0():310:310 -> lambda$startWatchdog$0
+    50:70:void lambda$startWatchdog$0():311:311 -> lambda$startWatchdog$0
+    0:15:void lambda$triggerErofsParasiteBoot$1(java.lang.String):334:334 -> lambda$triggerErofsParasiteBoot$1
+    16:30:void lambda$triggerErofsParasiteBoot$1(java.lang.String):336:336 -> lambda$triggerErofsParasiteBoot$1
+    31:35:void lambda$triggerErofsParasiteBoot$1(java.lang.String):339:339 -> lambda$triggerErofsParasiteBoot$1
+    36:56:void lambda$triggerErofsParasiteBoot$1(java.lang.String):341:341 -> lambda$triggerErofsParasiteBoot$1
+    57:60:void lambda$triggerErofsParasiteBoot$1(java.lang.String):342:342 -> lambda$triggerErofsParasiteBoot$1
+    61:64:void lambda$triggerErofsParasiteBoot$1(java.lang.String):343:343 -> lambda$triggerErofsParasiteBoot$1
+    65:68:void lambda$triggerErofsParasiteBoot$1(java.lang.String):346:346 -> lambda$triggerErofsParasiteBoot$1
+    69:72:void lambda$triggerErofsParasiteBoot$1(java.lang.String):347:347 -> lambda$triggerErofsParasiteBoot$1
+    73:75:void lambda$triggerErofsParasiteBoot$1(java.lang.String):348:348 -> lambda$triggerErofsParasiteBoot$1
+    76:90:void lambda$triggerErofsParasiteBoot$1(java.lang.String):349:349 -> lambda$triggerErofsParasiteBoot$1
+    91:93:void lambda$triggerErofsParasiteBoot$1(java.lang.String):351:351 -> lambda$triggerErofsParasiteBoot$1
+    94:97:void lambda$triggerErofsParasiteBoot$1(java.lang.String):353:353 -> lambda$triggerErofsParasiteBoot$1
+    98:119:void lambda$triggerErofsParasiteBoot$1(java.lang.String):354:354 -> lambda$triggerErofsParasiteBoot$1
+    120:128:void lambda$triggerErofsParasiteBoot$1(java.lang.String):346:346 -> lambda$triggerErofsParasiteBoot$1
+    129:150:void lambda$triggerErofsParasiteBoot$1(java.lang.String):357:357 -> lambda$triggerErofsParasiteBoot$1
+    0:2:void onCreate():86:86 -> onCreate
+    3:5:void onCreate():87:87 -> onCreate
+    6:11:void onCreate():88:88 -> onCreate
+    12:17:void onCreate():89:89 -> onCreate
+    18:22:void onCreate():90:90 -> onCreate
+    23:26:void onCreate():92:92 -> onCreate
+    0:4:void onDestroy():117:117 -> onDestroy
+    5:8:void onDestroy():118:118 -> onDestroy
+    3:6:int onStartCommand(android.content.Intent,int,int):98:98 -> onStartCommand
+    7:14:int onStartCommand(android.content.Intent,int,int):100:100 -> onStartCommand
+    15:18:int onStartCommand(android.content.Intent,int,int):101:101 -> onStartCommand
+    19:23:int onStartCommand(android.content.Intent,int,int):102:102 -> onStartCommand
+    24:27:int onStartCommand(android.content.Intent,int,int):103:103 -> onStartCommand
+    28:48:int onStartCommand(android.content.Intent,int,int):107:107 -> onStartCommand
+    49:52:int onStartCommand(android.content.Intent,int,int):108:108 -> onStartCommand
+    6:13:void openSerialPort(android.hardware.usb.UsbDevice):126:126 -> openSerialPort
+    14:21:void openSerialPort(android.hardware.usb.UsbDevice):128:128 -> openSerialPort
+    22:26:void openSerialPort(android.hardware.usb.UsbDevice):129:129 -> openSerialPort
+    27:30:void openSerialPort(android.hardware.usb.UsbDevice):130:130 -> openSerialPort
+    31:38:void openSerialPort(android.hardware.usb.UsbDevice):134:134 -> openSerialPort
+    39:43:void openSerialPort(android.hardware.usb.UsbDevice):136:136 -> openSerialPort
+    44:48:void openSerialPort(android.hardware.usb.UsbDevice):137:137 -> openSerialPort
+    49:51:void openSerialPort(android.hardware.usb.UsbDevice):142:142 -> openSerialPort
+    52:57:void openSerialPort(android.hardware.usb.UsbDevice):144:144 -> openSerialPort
+    58:61:void openSerialPort(android.hardware.usb.UsbDevice):145:145 -> openSerialPort
+    62:67:void openSerialPort(android.hardware.usb.UsbDevice):146:146 -> openSerialPort
+    68:73:void openSerialPort(android.hardware.usb.UsbDevice):147:147 -> openSerialPort
+    74:77:void openSerialPort(android.hardware.usb.UsbDevice):148:148 -> openSerialPort
+    78:84:void openSerialPort(android.hardware.usb.UsbDevice):149:149 -> openSerialPort
+    85:92:void openSerialPort(android.hardware.usb.UsbDevice):150:150 -> openSerialPort
+    93:99:void openSerialPort(android.hardware.usb.UsbDevice):151:151 -> openSerialPort
+    100:103:void openSerialPort(android.hardware.usb.UsbDevice):157:157 -> openSerialPort
+    104:108:void openSerialPort(android.hardware.usb.UsbDevice):158:158 -> openSerialPort
+    109:113:void openSerialPort(android.hardware.usb.UsbDevice):159:159 -> openSerialPort
+    114:118:void openSerialPort(android.hardware.usb.UsbDevice):160:160 -> openSerialPort
+    119:123:void openSerialPort(android.hardware.usb.UsbDevice):167:167 -> openSerialPort
+    124:137:void openSerialPort(android.hardware.usb.UsbDevice):173:173 -> openSerialPort
+    138:156:void openSerialPort(android.hardware.usb.UsbDevice):176:176 -> openSerialPort
+    157:161:void openSerialPort(android.hardware.usb.UsbDevice):178:178 -> openSerialPort
+    162:166:void openSerialPort(android.hardware.usb.UsbDevice):179:179 -> openSerialPort
+    167:169:void openSerialPort(android.hardware.usb.UsbDevice):181:181 -> openSerialPort
+    170:173:void openSerialPort(android.hardware.usb.UsbDevice):182:182 -> openSerialPort
+    0:26:void parseFrame(java.lang.String):243:243 -> parseFrame
+    27:31:void parseFrame(java.lang.String):245:245 -> parseFrame
+    32:37:void parseFrame(java.lang.String):246:246 -> parseFrame
+    38:99:void parseFrame(java.lang.String):248:248 -> parseFrame
+    100:108:void parseFrame(java.lang.String):291:291 -> parseFrame
+    109:133:void parseFrame(java.lang.String):286:286 -> parseFrame
+    134:142:void parseFrame(java.lang.String):280:280 -> parseFrame
+    143:164:void parseFrame(java.lang.String):281:281 -> parseFrame
+    165:170:void parseFrame(java.lang.String):251:251 -> parseFrame
+    171:183:void parseFrame(java.lang.String):252:252 -> parseFrame
+    184:189:void parseFrame(java.lang.String):256:256 -> parseFrame
+    190:195:void parseFrame(java.lang.String):257:257 -> parseFrame
+    196:201:void parseFrame(java.lang.String):258:258 -> parseFrame
+    202:206:void parseFrame(java.lang.String):264:264 -> parseFrame
+    207:212:void parseFrame(java.lang.String):265:265 -> parseFrame
+    213:218:void parseFrame(java.lang.String):267:267 -> parseFrame
+    219:224:void parseFrame(java.lang.String):268:268 -> parseFrame
+    225:229:void parseFrame(java.lang.String):272:272 -> parseFrame
+    230:231:void parseFrame(java.lang.String):273:273 -> parseFrame
+    232:236:void parseFrame(java.lang.String):274:274 -> parseFrame
+    237:240:void parseFrame(java.lang.String):275:275 -> parseFrame
+    241:270:void parseFrame(java.lang.String):295:295 -> parseFrame
+    2:3:void readLoop():197:197 -> readLoop
+    4:8:void readLoop():198:198 -> readLoop
+    9:18:void readLoop():200:200 -> readLoop
+    19:35:void readLoop():203:203 -> readLoop
+    36:44:void readLoop():213:213 -> readLoop
+    45:52:void readLoop():215:215 -> readLoop
+    53:55:void readLoop():216:216 -> readLoop
+    56:65:void readLoop():217:217 -> readLoop
+    66:72:void readLoop():219:219 -> readLoop
+    73:93:void readLoop():205:205 -> readLoop
+    94:115:void readLoop():206:206 -> readLoop
+    116:121:void readLoop():223:223 -> readLoop
+    0:5:void startReaderThread():190:190 -> startReaderThread
+    6:19:void startReaderThread():191:191 -> startReaderThread
+    20:22:void startReaderThread():192:192 -> startReaderThread
+    23:28:void startReaderThread():193:193 -> startReaderThread
+    0:8:void startWatchdog():304:304 -> startWatchdog
+    9:14:void startWatchdog():305:305 -> startWatchdog
+    15:33:void startWatchdog():306:306 -> startWatchdog
+    0:12:void triggerErofsParasiteBoot(java.lang.String):331:331 -> triggerErofsParasiteBoot
+    13:16:void triggerErofsParasiteBoot(java.lang.String):359:359 -> triggerErofsParasiteBoot
+    7:18:void triggerKillSwitch(java.lang.String):377:377 -> triggerKillSwitch
+    19:35:void triggerKillSwitch(java.lang.String):379:379 -> triggerKillSwitch
+    36:40:void triggerKillSwitch(java.lang.String):380:380 -> triggerKillSwitch
+    41:50:void triggerKillSwitch(java.lang.String):382:382 -> triggerKillSwitch
+    51:57:void triggerKillSwitch(java.lang.String):383:383 -> triggerKillSwitch
+    58:64:void triggerKillSwitch(java.lang.String):385:385 -> triggerKillSwitch
+    65:80:void triggerKillSwitch(java.lang.String):390:390 -> triggerKillSwitch
+    81:84:void triggerKillSwitch(java.lang.String):391:391 -> triggerKillSwitch
+    85:88:void triggerKillSwitch(java.lang.String):392:392 -> triggerKillSwitch
+    89:96:void triggerKillSwitch(java.lang.String):393:393 -> triggerKillSwitch
+    97:118:void triggerKillSwitch(java.lang.String):394:394 -> triggerKillSwitch
+    119:121:void triggerKillSwitch(java.lang.String):395:395 -> triggerKillSwitch
+    122:129:void triggerKillSwitch(java.lang.String):396:396 -> triggerKillSwitch
+    130:150:void triggerKillSwitch(java.lang.String):398:398 -> triggerKillSwitch
+    151:152:void triggerKillSwitch(java.lang.String):401:401 -> triggerKillSwitch
+    153:155:void triggerKillSwitch(java.lang.String):402:402 -> triggerKillSwitch
+    156:159:void triggerKillSwitch(java.lang.String):403:403 -> triggerKillSwitch
+    0:8:void updateNotification(java.lang.String):432:432 -> updateNotification
+    9:16:void updateNotification(java.lang.String):433:433 -> updateNotification
 com.v0rtex.dongle.UsbSerialService$$ExternalSyntheticApiModelOutline0 -> b.a:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    0:6:void m(com.v0rtex.dongle.UsbSerialService,android.app.Notification):0:0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+      # {"id":"com.android.tools.r8.residualsignature","signature":"(Lcom/v0rtex/dongle/UsbSerialService;Landroid/app/Notification;)V"}
+com.v0rtex.dongle.UsbSerialService$$ExternalSyntheticApiModelOutline1 -> b.b:
 # {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
 # {"id":"com.android.tools.r8.synthesized"}
     0:4:byte[] m(java.io.InputStream):0:0 -> a
       # {"id":"com.android.tools.r8.synthesized"}
-com.v0rtex.dongle.UsbSerialService$$ExternalSyntheticLambda1 -> b.b:
+com.v0rtex.dongle.UsbSerialService$$ExternalSyntheticLambda2 -> b.c:
 # {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
 # {"id":"com.android.tools.r8.synthesized"}
     int com.v0rtex.dongle.UsbSerialService$$InternalSyntheticLambda$1$597b851075b31522bb13acfb7879837b2ab0a9ffab85bd7c0ecd49e6cc1ce2b0$0.$r8$classId -> a

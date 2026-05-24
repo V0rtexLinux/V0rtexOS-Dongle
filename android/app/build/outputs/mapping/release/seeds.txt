@@ -1,46 +1,46 @@
 androidx.annotation.Keep
-com.v0rtex.dongle.DongleEntryActivity
-com.v0rtex.dongle.R
 com.v0rtex.dongle.UsbSerialService
+com.v0rtex.dongle.DongleEntryActivity
 com.v0rtex.dongle.R$xml
-com.v0rtex.dongle.UsbSerialService: java.lang.String SH_BIN
-com.v0rtex.dongle.UsbSerialService: java.lang.String BOOT_SCRIPT
+com.v0rtex.dongle.R
 com.v0rtex.dongle.UsbSerialService: java.lang.Thread readerThread
-com.v0rtex.dongle.UsbSerialService: java.lang.String TAG
-com.v0rtex.dongle.UsbSerialService: int READ_BUFFER_BYTES
-com.v0rtex.dongle.UsbSerialService: java.util.concurrent.ScheduledFuture watchdogFuture
 com.v0rtex.dongle.UsbSerialService: int NOTIF_ID
-com.v0rtex.dongle.UsbSerialService: java.lang.String KILL_SCRIPT
-com.v0rtex.dongle.UsbSerialService: java.lang.String CHAN_ID
-com.v0rtex.dongle.UsbSerialService: android.hardware.usb.UsbEndpoint bulkIn
-com.v0rtex.dongle.UsbSerialService: boolean bootTriggered
-com.v0rtex.dongle.UsbSerialService: int READ_TIMEOUT_MS
-com.v0rtex.dongle.UsbSerialService: int BAUD_RATE
-com.v0rtex.dongle.UsbSerialService: java.util.concurrent.ScheduledExecutorService watchdogExecutor
-com.v0rtex.dongle.UsbSerialService: java.util.concurrent.atomic.AtomicBoolean running
-com.v0rtex.dongle.UsbSerialService: long HEARTBEAT_TIMEOUT_MS
-com.v0rtex.dongle.UsbSerialService: java.util.concurrent.atomic.AtomicLong lastHeartbeat
-com.v0rtex.dongle.UsbSerialService: android.hardware.usb.UsbDeviceConnection usbConnection
-com.v0rtex.dongle.R$xml: int device_filter
 com.v0rtex.dongle.DongleEntryActivity: java.lang.String TAG
-com.v0rtex.dongle.UsbSerialService: int onStartCommand(android.content.Intent,int,int)
-com.v0rtex.dongle.UsbSerialService: void openSerialPort(android.hardware.usb.UsbDevice)
-com.v0rtex.dongle.UsbSerialService: void readLoop()
-com.v0rtex.dongle.UsbSerialService: void onCreate()
-com.v0rtex.dongle.UsbSerialService: void createNotificationChannel()
-com.v0rtex.dongle.DongleEntryActivity: void onCreate(android.os.Bundle)
-com.v0rtex.dongle.UsbSerialService: android.os.IBinder onBind(android.content.Intent)
-com.v0rtex.dongle.R: R()
-com.v0rtex.dongle.DongleEntryActivity: DongleEntryActivity()
-com.v0rtex.dongle.UsbSerialService: UsbSerialService()
-com.v0rtex.dongle.UsbSerialService: void triggerKillSwitch(java.lang.String)
-com.v0rtex.dongle.UsbSerialService: void startWatchdog()
-com.v0rtex.dongle.UsbSerialService: void triggerErofsParasiteBoot(java.lang.String)
+com.v0rtex.dongle.UsbSerialService: android.hardware.usb.UsbDeviceConnection usbConnection
+com.v0rtex.dongle.UsbSerialService: boolean bootTriggered
+com.v0rtex.dongle.UsbSerialService: java.lang.String TAG
+com.v0rtex.dongle.UsbSerialService: int BAUD_RATE
+com.v0rtex.dongle.UsbSerialService: long HEARTBEAT_TIMEOUT_MS
+com.v0rtex.dongle.UsbSerialService: android.hardware.usb.UsbEndpoint bulkIn
+com.v0rtex.dongle.UsbSerialService: java.util.concurrent.ScheduledExecutorService watchdogExecutor
+com.v0rtex.dongle.UsbSerialService: int READ_TIMEOUT_MS
+com.v0rtex.dongle.UsbSerialService: java.lang.String KILL_SCRIPT
+com.v0rtex.dongle.UsbSerialService: java.lang.String SH_BIN
+com.v0rtex.dongle.UsbSerialService: java.lang.String CHAN_ID
+com.v0rtex.dongle.UsbSerialService: java.util.concurrent.ScheduledFuture watchdogFuture
+com.v0rtex.dongle.UsbSerialService: java.util.concurrent.atomic.AtomicBoolean running
+com.v0rtex.dongle.UsbSerialService: java.lang.String BOOT_SCRIPT
+com.v0rtex.dongle.UsbSerialService: java.util.concurrent.atomic.AtomicLong lastHeartbeat
+com.v0rtex.dongle.R$xml: int device_filter
+com.v0rtex.dongle.UsbSerialService: int READ_BUFFER_BYTES
 com.v0rtex.dongle.UsbSerialService: void lambda$triggerErofsParasiteBoot$1(java.lang.String)
-com.v0rtex.dongle.UsbSerialService: android.app.Notification buildNotification(java.lang.String)
-com.v0rtex.dongle.R$xml: R$xml()
+com.v0rtex.dongle.UsbSerialService: android.os.IBinder onBind(android.content.Intent)
+com.v0rtex.dongle.UsbSerialService: void onCreate()
 com.v0rtex.dongle.UsbSerialService: void parseFrame(java.lang.String)
 com.v0rtex.dongle.UsbSerialService: void updateNotification(java.lang.String)
+com.v0rtex.dongle.R: R()
+com.v0rtex.dongle.UsbSerialService: void startWatchdog()
+com.v0rtex.dongle.UsbSerialService: int onStartCommand(android.content.Intent,int,int)
+com.v0rtex.dongle.DongleEntryActivity: DongleEntryActivity()
+com.v0rtex.dongle.UsbSerialService: void triggerKillSwitch(java.lang.String)
+com.v0rtex.dongle.UsbSerialService: android.app.Notification buildNotification(java.lang.String)
+com.v0rtex.dongle.UsbSerialService: void readLoop()
 com.v0rtex.dongle.UsbSerialService: void lambda$startWatchdog$0()
-com.v0rtex.dongle.UsbSerialService: void onDestroy()
+com.v0rtex.dongle.DongleEntryActivity: void onCreate(android.os.Bundle)
+com.v0rtex.dongle.UsbSerialService: void createNotificationChannel()
+com.v0rtex.dongle.UsbSerialService: void openSerialPort(android.hardware.usb.UsbDevice)
 com.v0rtex.dongle.UsbSerialService: void startReaderThread()
+com.v0rtex.dongle.UsbSerialService: void triggerErofsParasiteBoot(java.lang.String)
+com.v0rtex.dongle.UsbSerialService: UsbSerialService()
+com.v0rtex.dongle.R$xml: R$xml()
+com.v0rtex.dongle.UsbSerialService: void onDestroy()

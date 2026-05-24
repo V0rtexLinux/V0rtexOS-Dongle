@@ -1,9 +1,9 @@
 -- Merging decision tree log ---
 manifest
-ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:12:1-58:12
-INJECTED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:12:1-58:12
-INJECTED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:12:1-58:12
-INJECTED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:12:1-58:12
+ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:12:1-60:12
+INJECTED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:12:1-60:12
+INJECTED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:12:1-60:12
+INJECTED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:12:1-60:12
 	package
 		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:13:5-32
 		INJECTED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml
@@ -23,51 +23,55 @@ uses-permission#android.permission.FOREGROUND_SERVICE
 ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:19:5-77
 	android:name
 		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:19:22-74
-uses-permission#android.permission.RECEIVE_BOOT_COMPLETED
-ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:21:5-81
+uses-permission#android.permission.FOREGROUND_SERVICE_SPECIAL_USE
+ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:21:5-89
 	android:name
-		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:21:22-78
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:21:22-86
+uses-permission#android.permission.RECEIVE_BOOT_COMPLETED
+ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:23:5-81
+	android:name
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:23:22-78
 application
-ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:23:5-57:19
-INJECTED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:23:5-57:19
+ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:25:5-59:19
+INJECTED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:25:5-59:19
 	android:extractNativeLibs
 		INJECTED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml
 	android:supportsRtl
-		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:26:9-35
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:28:9-35
 	android:label
-		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:24:9-40
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:26:9-40
 	android:allowBackup
-		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:25:9-36
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:27:9-36
 activity#com.v0rtex.dongle.DongleEntryActivity
-ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:30:9-49:20
+ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:32:9-51:20
 	android:launchMode
-		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:33:13-44
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:35:13-44
 	android:exported
-		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:32:13-36
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:34:13-36
 	android:theme
-		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:34:13-59
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:36:13-59
 	android:name
-		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:31:13-48
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:33:13-48
 intent-filter#action:name:android.hardware.usb.action.USB_DEVICE_ATTACHED
-ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:36:13-38:29
+ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:38:13-40:29
 action#android.hardware.usb.action.USB_DEVICE_ATTACHED
-ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:37:17-90
+ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:39:17-90
 	android:name
-		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:37:25-87
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:39:25-87
 meta-data#android.hardware.usb.action.USB_DEVICE_ATTACHED
-ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:46:13-48:57
+ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:48:13-50:57
 	android:resource
-		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:48:17-54
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:50:17-54
 	android:name
-		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:47:17-79
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:49:17-79
 service#com.v0rtex.dongle.UsbSerialService
-ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:52:9-55:58
+ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:54:9-57:58
 	android:exported
-		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:54:13-37
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:56:13-37
 	android:foregroundServiceType
-		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:55:13-55
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:57:13-55
 	android:name
-		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:53:13-45
+		ADDED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml:55:13-45
 uses-sdk
 INJECTED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml reason: use-sdk injection requested
 INJECTED from /home/runner/workspace/android/app/src/main/AndroidManifest.xml

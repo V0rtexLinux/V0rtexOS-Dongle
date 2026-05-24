@@ -17,6 +17,8 @@
 
     <!-- Foreground service keeps the Serial listener alive -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Required for foregroundServiceType="specialUse" on Android 14+ -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Required to mount/unmount tmpfs (needs root on the Android shell side) -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

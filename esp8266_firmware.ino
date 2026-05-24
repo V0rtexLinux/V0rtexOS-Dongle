@@ -50,6 +50,7 @@
 #include <bearssl/bearssl_hash.h>  // SHA-256 nativo do BearSSL (sem biblioteca extra)
 #include "v0rtex_types.h"     // LedState, FaceState, WifiCredential, RtcData — ANTES dos protótipos
 #include <Wire.h>
+#include <math.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 

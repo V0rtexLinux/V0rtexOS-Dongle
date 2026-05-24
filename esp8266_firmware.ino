@@ -15,6 +15,8 @@
  * ║  Flash : 4 MB  (Tools → Flash Size → "4MB (FS:2MB)")                  ║
  * ║  Libs  : ESP8266WiFi, ESP8266HTTPClient, WiFiClientSecureBearSSL,      ║
  * ║          LittleFS, Ticker  — todas no ESP8266 Arduino core ≥ 3.1      ║
+ * ║  OLED  : Adafruit SSD1306 + Adafruit GFX Library (Library Manager)    ║
+ * ║  Pinos : SDA→D2 (GPIO4)  SCL→D1 (GPIO5)  VCC→3.3V  GND→GND          ║
  * ╚══════════════════════════════════════════════════════════════════════════╝
  *
  * ESTRUTURA DOS ARQUIVOS
@@ -46,7 +48,10 @@
 #include <Ticker.h>
 #include <ESP8266WebServer.h>  // SoftAP fallback web server
 #include <bearssl/bearssl_hash.h>  // SHA-256 nativo do BearSSL (sem biblioteca extra)
-#include "v0rtex_types.h"     // LedState, WifiCredential, RtcData — ANTES dos protótipos
+#include "v0rtex_types.h"     // LedState, FaceState, WifiCredential, RtcData — ANTES dos protótipos
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
 
 ADC_MODE(ADC_VCC)             // ADC interno mede Vcc do chip; desabilita pino A0
 
@@ -114,6 +119,27 @@ static uint8_t cmdLen      = 0;
 static ESP8266WebServer apServer(80);
 static String           pendingConfig;
 static bool             configReceived = false;
+
+// ── OLED / Rosto ──────────────────────────────────────────────────────────
+#define OLED_SDA   4      // D2 no NodeMCU
+#define OLED_SCL   5      // D1 no NodeMCU
+#define OLED_W   128
+#define OLED_H    64
+#define OLED_ADDR 0x3C
+#define OLED_RST  (-1)
+#define EYE_Y     26      // centro vertical dos olhos
+#define EYE_L_X   38      // olho esquerdo
+#define EYE_R_X   90      // olho direito
+#define EYE_R     12      // raio do olho aberto
+#define PUP_R      5      // raio da pupila
+
+static Adafruit_SSD1306 oled(OLED_W, OLED_H, &Wire, OLED_RST);
+static bool              oledOk      = false;
+static FaceState         curFace     = FACE_BOOT;
+static const char*       curLabel    = "BOOT";
+static bool              inBlink     = false;
+static uint32_t          nextBlinkAt = 0;
+static uint32_t          blinkEndAt  = 0;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // BLOCO 4 — RTC MEMORY
@@ -193,6 +219,170 @@ void blinkN(uint8_t n) {
         ESP.wdtFeed();
     }
     setLedState(authorized ? LED_BLINK_SLOW : LED_OFF);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 5B — ROSTO OLED (SSD1306 128×64)
+//
+// Ligações (NodeMCU / Wemos D1 Mini):
+//   SDA → D2 (GPIO4)   SCL → D1 (GPIO5)   VCC → 3.3V   GND → GND
+//
+// Instale pelo Library Manager do Arduino IDE:
+//   "Adafruit SSD1306"  +  "Adafruit GFX Library"
+//
+// Estados do rosto:
+//   FACE_BOOT     — olhinhos de ponto   · ·   (acordando)
+//   FACE_WIFI     — olhos normais       O O   (procurando Wi-Fi)
+//   FACE_DOWNLOAD — olhos pra baixo     ↓ ↓   (baixando config)
+//   FACE_OK       — olhos felizes       ^ ^   (autorizado!)
+//   FACE_SOFTAP   — arregalados + sobrancelhas  (aguardando config)
+//   FACE_ERROR    — olhos X             x x   (erro fatal)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ── Primitivas de olho ───────────────────────────────────────────────────
+
+static void drawEyeOpen(int16_t cx, int16_t cy) {
+    oled.fillCircle(cx, cy, EYE_R, WHITE);
+    oled.fillCircle(cx, cy, PUP_R, BLACK);
+}
+
+static void drawEyeBlink(int16_t cx, int16_t cy) {
+    oled.fillRoundRect(cx - EYE_R, cy - 2, EYE_R * 2, 5, 2, WHITE);
+}
+
+static void drawEyeHappy(int16_t cx, int16_t cy) {
+    // Meia-lua superior preenchida — forma de ^ (olho feliz)
+    for (int16_t dx = -EYE_R; dx <= EYE_R; dx++) {
+        int16_t h = (int16_t)sqrt((double)(EYE_R * EYE_R - dx * dx));
+        oled.drawLine(cx + dx, cy - h, cx + dx, cy, WHITE);
+    }
+}
+
+static void drawEyeDead(int16_t cx, int16_t cy) {
+    // Olho X — dois traços cruzados com borda dupla para grossura
+    uint8_t r = EYE_R - 2;
+    oled.drawLine(cx - r,     cy - r,     cx + r,     cy + r,     WHITE);
+    oled.drawLine(cx - r + 1, cy - r,     cx + r,     cy + r - 1, WHITE);
+    oled.drawLine(cx + r,     cy - r,     cx - r,     cy + r,     WHITE);
+    oled.drawLine(cx + r - 1, cy - r,     cx - r,     cy + r - 1, WHITE);
+}
+
+static void drawEyeDot(int16_t cx, int16_t cy) {
+    oled.fillCircle(cx, cy, 4, WHITE);
+}
+
+static void drawEyeDown(int16_t cx, int16_t cy) {
+    // Olho olhando pra baixo: pupila deslocada
+    oled.fillCircle(cx, cy, EYE_R, WHITE);
+    oled.fillCircle(cx, cy + 4, PUP_R, BLACK);
+}
+
+// ── Renderiza o rosto completo ───────────────────────────────────────────
+
+static void renderFace(FaceState face, bool blink, const char* label) {
+    oled.clearDisplay();
+
+    switch (face) {
+
+        case FACE_BOOT:
+            // Olhinhos de ponto — acabou de acordar
+            drawEyeDot(EYE_L_X, EYE_Y);
+            drawEyeDot(EYE_R_X, EYE_Y);
+            break;
+
+        case FACE_WIFI:
+        case FACE_IDLE:
+            // Olhos normais com piscada automática
+            if (blink) { drawEyeBlink(EYE_L_X, EYE_Y); drawEyeBlink(EYE_R_X, EYE_Y); }
+            else        { drawEyeOpen (EYE_L_X, EYE_Y); drawEyeOpen (EYE_R_X, EYE_Y); }
+            break;
+
+        case FACE_DOWNLOAD:
+            // Olhos olhando para baixo — buscando config
+            if (blink) { drawEyeBlink(EYE_L_X, EYE_Y); drawEyeBlink(EYE_R_X, EYE_Y); }
+            else        { drawEyeDown (EYE_L_X, EYE_Y); drawEyeDown (EYE_R_X, EYE_Y); }
+            break;
+
+        case FACE_OK:
+            // Olhos felizes em arco ^ ^ — autorizado!
+            if (blink) { drawEyeBlink(EYE_L_X, EYE_Y); drawEyeBlink(EYE_R_X, EYE_Y); }
+            else        { drawEyeHappy(EYE_L_X, EYE_Y); drawEyeHappy(EYE_R_X, EYE_Y); }
+            break;
+
+        case FACE_SOFTAP:
+            // Olhos bem abertos com sobrancelhas levantadas — "que é isso?!"
+            drawEyeOpen(EYE_L_X, EYE_Y);
+            drawEyeOpen(EYE_R_X, EYE_Y);
+            oled.drawLine(EYE_L_X - EYE_R + 2, EYE_Y - EYE_R - 4,
+                          EYE_L_X + EYE_R - 2, EYE_Y - EYE_R - 7, WHITE);
+            oled.drawLine(EYE_R_X - EYE_R + 2, EYE_Y - EYE_R - 4,
+                          EYE_R_X + EYE_R - 2, EYE_Y - EYE_R - 7, WHITE);
+            break;
+
+        case FACE_ERROR:
+        default:
+            // Olhos X — algo deu muito errado
+            drawEyeDead(EYE_L_X, EYE_Y);
+            drawEyeDead(EYE_R_X, EYE_Y);
+            break;
+    }
+
+    // Rótulo de status na parte inferior
+    if (label && *label) {
+        oled.setTextSize(1);
+        oled.setTextColor(WHITE);
+        int16_t lx = (OLED_W - (int16_t)(strlen(label) * 6)) / 2;
+        oled.setCursor(lx < 0 ? 0 : lx, 53);
+        oled.print(label);
+    }
+
+    // Moldura arredondada
+    oled.drawRoundRect(0, 0, OLED_W, OLED_H, 4, WHITE);
+    oled.display();
+}
+
+// ── Inicializa o display ─────────────────────────────────────────────────
+
+static void oledSetup() {
+    Wire.begin(OLED_SDA, OLED_SCL);
+    if (!oled.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) return;  // sem display — ignora
+    oledOk      = true;
+    nextBlinkAt = millis() + 4000UL;
+    oled.setTextWrap(false);
+    renderFace(FACE_BOOT, false, "BOOT");
+}
+
+// ── Troca a expressão do rosto ───────────────────────────────────────────
+
+void setFace(FaceState face, const char* label) {
+    if (!oledOk) return;
+    curFace     = face;
+    curLabel    = label;
+    inBlink     = false;
+    nextBlinkAt = millis() + 3000UL;
+    renderFace(face, false, label);
+}
+
+// ── Chamada no loop() — piscada automática não-bloqueante ────────────────
+
+void oledTick() {
+    if (!oledOk) return;
+    uint32_t now = millis();
+
+    if (!inBlink) {
+        if (now >= nextBlinkAt) {
+            inBlink    = true;
+            blinkEndAt = now + 150UL;
+            renderFace(curFace, true, curLabel);
+        }
+    } else {
+        if (now >= blinkEndAt) {
+            inBlink     = false;
+            // Próxima piscada em 3-5 s com leve variação aleatória
+            nextBlinkAt = now + 3000UL + (uint32_t)(ESP.getChipId() & 0x7FFUL);
+            renderFace(curFace, false, curLabel);
+        }
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -755,6 +945,7 @@ String startFallbackAP() {
     // ── Prioridade 2: SoftAP — aguarda POST /config por AP_WAIT_MS ms ─────
     WiFi.mode(WIFI_AP);
     WiFi.softAP(AP_SSID, AP_PASS);
+    setFace(FACE_SOFTAP, "HOTSPOT");
     IPAddress apIP = WiFi.softAPIP();
 
     Serial.print(F("{\"status\":\"INFO\",\"msg\":\"SOFTAP_STARTED\","
@@ -826,13 +1017,16 @@ void setup() {
     Serial.print(rtcData.rebootCount);
     Serial.println(F("}"));
 
+    oledSetup();                        // inicializa display — já exibe FACE_BOOT
     softWdtFeed();
 
     // ── Wi-Fi ──────────────────────────────────────────────────────────────
     setLedState(LED_BLINK_SLOW);
+    setFace(FACE_WIFI, "WIFI...");
 
     if (!connectWiFiMulti()) {
         setLedState(LED_BLINK_SOS);
+        setFace(FACE_ERROR, "SEM WIFI");
         sendError("WIFI_FAIL", "All networks failed — entering fallback mode");
         softWdtFeed();
 
@@ -846,6 +1040,7 @@ void setup() {
 
         softWdtFeed();
         sendAuthorization(fallbackCfg);
+        setFace(FACE_OK, "V0RTEX OS");
         authorized    = true;
         lastHeartbeat = millis();
         setLedState(LED_BLINK_SLOW);
@@ -856,10 +1051,12 @@ void setup() {
 
     // ── Download ───────────────────────────────────────────────────────────
     setLedState(LED_BLINK_FAST);
+    setFace(FACE_DOWNLOAD, "CONFIG...");
 
     String cfg = downloadConfigWithRetry();
     if (cfg.length() == 0) {
         setLedState(LED_BLINK_SOS);
+        setFace(FACE_ERROR, "ERRO CFG");
         sendError("CONFIG_FAIL", "Download failed and no cache — restarting in 30s");
         for (int i = 0; i < 300; i++) { ESP.wdtFeed(); delay(100); }
         ESP.restart();
@@ -879,6 +1076,7 @@ void setup() {
 
     // ── Autorização ────────────────────────────────────────────────────────
     sendAuthorization(cfg);
+    setFace(FACE_OK, "V0RTEX OS");
     authorized = true;
 
     WiFi.disconnect(true);
@@ -901,6 +1099,7 @@ void loop() {
         sendHeartbeat();
     }
 
+    oledTick();
     softWdtCheck();
     yield();
 }

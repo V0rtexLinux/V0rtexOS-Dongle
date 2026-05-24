@@ -20,6 +20,18 @@ enum LedState : uint8_t {
     LED_ON          = 4   // fixo aceso — autorizado
 };
 
+// ── Estado do rosto OLED ──────────────────────────────────────────────────
+// Cada valor corresponde a uma expressão diferente desenhada na tela.
+enum FaceState : uint8_t {
+    FACE_BOOT     = 0,  // olhinhos de ponto  · ·  — acordando
+    FACE_WIFI     = 1,  // olhos normais  O O  — procurando Wi-Fi
+    FACE_DOWNLOAD = 2,  // olhos olhando pra baixo — baixando config
+    FACE_OK       = 3,  // olhos felizes  ^ ^  — autorizado!
+    FACE_SOFTAP   = 4,  // olhos arregalados + sobrancelhas — esperando config
+    FACE_ERROR    = 5,  // olhos X  x x  — erro fatal
+    FACE_IDLE     = 6,  // igual FACE_WIFI mas em heartbeat normal
+};
+
 // ── Credencial de uma rede Wi-Fi ───────────────────────────────────────────
 struct WifiCredential {
     const char* ssid;

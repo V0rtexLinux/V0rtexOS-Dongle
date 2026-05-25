@@ -30,6 +30,7 @@ enum FaceState : uint8_t {
     FACE_SOFTAP   = 4,  // olhos arregalados + sobrancelhas — esperando config
     FACE_ERROR    = 5,  // olhos X  x x  — erro fatal
     FACE_IDLE     = 6,  // igual FACE_WIFI mas em heartbeat normal
+    FACE_SLEEP    = 7,  // olhos fechados com pestana — ESP de cabeça pra baixo
 };
 
 // ── Credencial de uma rede Wi-Fi ───────────────────────────────────────────

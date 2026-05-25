@@ -16,7 +16,10 @@
  * ║  Libs  : ESP8266WiFi, ESP8266HTTPClient, WiFiClientSecureBearSSL,      ║
  * ║          LittleFS, Ticker  — todas no ESP8266 Arduino core ≥ 3.1      ║
  * ║  OLED  : Adafruit SSD1306 + Adafruit GFX Library (Library Manager)    ║
- * ║  Pinos : SDA→D2 (GPIO4)  SCL→D1 (GPIO5)  VCC→3.3V  GND→GND          ║
+ * ║  MPU6050: MPU6050_light by rfetick (Library Manager)                  ║
+ * ║  Pinos OLED : SDA→D2(GPIO4) SCL→D1(GPIO5) VCC→3.3V GND→GND          ║
+ * ║  Pinos MPU  : SDA→D2(GPIO4) SCL→D1(GPIO5) VCC→3.3V GND→GND AD0→GND  ║
+ * ║  Touch TTP223: SINAL→D6(GPIO12)  VCC→3.3V  GND→GND                   ║
  * ╚══════════════════════════════════════════════════════════════════════════╝
  *
  * ESTRUTURA DOS ARQUIVOS
@@ -53,6 +56,7 @@
 #include <math.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
+#include <MPU6050_light.h>
 
 ADC_MODE(ADC_VCC)             // ADC interno mede Vcc do chip; desabilita pino A0
 
@@ -141,6 +145,37 @@ static const char*       curLabel    = "BOOT";
 static bool              inBlink     = false;
 static uint32_t          nextBlinkAt = 0;
 static uint32_t          blinkEndAt  = 0;
+
+// ── MPU6050 / Movimento ───────────────────────────────────────────────────
+// Compartilha o barramento I2C com o OLED (SDA=D2, SCL=D1).
+// AD0 do MPU ligado ao GND → endereço 0x68.
+// Instale: "MPU6050_light" by rfetick — Library Manager do Arduino IDE.
+#define MPU_ADDR      0x68    // AD0=GND
+#define MPU_READ_MS   80UL    // período de leitura (~12 Hz)
+#define SHAKE_THR     1.6f    // Δaceleração (g) para detectar shake
+#define SHAKE_HOLD    700UL   // ms exibindo face surpresa pós-shake
+#define TILT_DOWN     72.0f   // pitch (°) que indica ESP de cabeça pra baixo
+
+static MPU6050   mpu(Wire);
+static bool      mpuOk        = false;
+static int8_t    eyePX        = 0;     // offset horizontal da pupila (pixels)
+static int8_t    eyePY        = 0;     // offset vertical   da pupila (pixels)
+static uint32_t  nextMpuRead  = 0;
+static uint32_t  shakeUntil   = 0;    // millis() até restaurar face normal
+static bool      facingDown   = false;
+
+// ── Botão touch TTP223 ────────────────────────────────────────────────────
+// TTP223 em D6 (GPIO12): saída HIGH quando tocado.
+// Toque curto → overlay de info (heap / VCC / uptime) por 3 s.
+// Toque longo (> 1 s) → desliga overlay e volta para a face atual.
+#define TOUCH_PIN      12      // D6 no NodeMCU
+#define TOUCH_DEBOUNCE 50UL    // ms de debounce
+#define TOUCH_LONG_MS  1000UL  // ms para considerar toque longo
+#define INFO_HOLD      3000UL  // ms mostrando overlay de info
+
+static uint32_t touchPressAt = 0;    // millis() do início do toque
+static bool     touchWasHigh = false;
+static uint32_t infoUntil    = 0;    // millis() até fechar overlay info
 
 // ═══════════════════════════════════════════════════════════════════════════
 // BLOCO 4 — RTC MEMORY
@@ -244,7 +279,11 @@ void blinkN(uint8_t n) {
 
 static void drawEyeOpen(int16_t cx, int16_t cy) {
     oled.fillCircle(cx, cy, EYE_R, WHITE);
-    oled.fillCircle(cx, cy, PUP_R, BLACK);
+    // Pupila segue o tilt do MPU6050 — offset limitado para não sair do olho
+    static const int8_t MAX_OFF = EYE_R - PUP_R - 1;
+    int16_t px = cx + constrain((int16_t)eyePX, (int16_t)(-MAX_OFF), (int16_t)(MAX_OFF));
+    int16_t py = cy + constrain((int16_t)eyePY, (int16_t)(-MAX_OFF), (int16_t)(MAX_OFF));
+    oled.fillCircle(px, py, PUP_R, BLACK);
 }
 
 static void drawEyeBlink(int16_t cx, int16_t cy) {
@@ -276,6 +315,13 @@ static void drawEyeDown(int16_t cx, int16_t cy) {
     // Olho olhando pra baixo: pupila deslocada
     oled.fillCircle(cx, cy, EYE_R, WHITE);
     oled.fillCircle(cx, cy + 4, PUP_R, BLACK);
+}
+
+static void drawEyeSleep(int16_t cx, int16_t cy) {
+    // Olho dormindo — três linhas horizontais formando pestana caindo
+    oled.drawFastHLine(cx - EYE_R,     cy,     EYE_R * 2,      WHITE);
+    oled.drawFastHLine(cx - EYE_R + 2, cy + 3, EYE_R * 2 - 4,  WHITE);
+    oled.drawFastHLine(cx - EYE_R + 5, cy + 5, EYE_R * 2 - 10, WHITE);
 }
 
 // ── Renderiza o rosto completo ───────────────────────────────────────────
@@ -318,6 +364,12 @@ static void renderFace(FaceState face, bool blink, const char* label) {
                           EYE_L_X + EYE_R - 2, EYE_Y - EYE_R - 7, WHITE);
             oled.drawLine(EYE_R_X - EYE_R + 2, EYE_Y - EYE_R - 4,
                           EYE_R_X + EYE_R - 2, EYE_Y - EYE_R - 7, WHITE);
+            break;
+
+        case FACE_SLEEP:
+            // Olhos dormindo — ESP virado pra baixo
+            drawEyeSleep(EYE_L_X, EYE_Y);
+            drawEyeSleep(EYE_R_X, EYE_Y);
             break;
 
         case FACE_ERROR:
@@ -365,10 +417,14 @@ void setFace(FaceState face, const char* label) {
 }
 
 // ── Chamada no loop() — piscada automática não-bloqueante ────────────────
+// Respeita infoUntil: não pisca durante overlay de info ou shake.
 
 void oledTick() {
     if (!oledOk) return;
     uint32_t now = millis();
+
+    // Overlay de info ou shake: não pisca
+    if (now < infoUntil || now < shakeUntil) return;
 
     if (!inBlink) {
         if (now >= nextBlinkAt) {
@@ -383,6 +439,169 @@ void oledTick() {
             nextBlinkAt = now + 3000UL + (uint32_t)(ESP.getChipId() & 0x7FFUL);
             renderFace(curFace, false, curLabel);
         }
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 5C — MPU6050 (giroscópio + acelerômetro)
+//
+// Compartilha o barramento I2C com o OLED — sem pinos extras além dos 4 do OLED.
+// AD0 ligado ao GND → endereço I2C 0x68.
+//
+// Instale pelo Library Manager do Arduino IDE:
+//   "MPU6050_light" by rfetick
+//
+// Efeitos em tempo real (~12 Hz, não-bloqueante):
+//   Tilt esquerda/direita → pupila desloca na horizontal
+//   Tilt frente/trás      → pupila desloca na vertical
+//   Shake brusco          → face surpresa "!!" por 700 ms
+//   ESP de cabeça pra baixo → face dormindo "ZzZz"
+// ═══════════════════════════════════════════════════════════════════════════
+
+static void mpuSetup() {
+    byte st = mpu.begin();
+    if (st != 0) return;          // sem MPU6050 ou falha I2C — ignora
+    renderFace(curFace, false, "CALIBR...");
+    mpu.calcOffsets();            // ~1 s de calibração (ESP deve estar em repouso)
+    mpuOk = true;
+    renderFace(curFace, false, curLabel);
+}
+
+void mpuTick() {
+    if (!mpuOk) return;
+    uint32_t now = millis();
+    if (now < nextMpuRead) return;
+    nextMpuRead = now + MPU_READ_MS;
+
+    mpu.update();
+    float pitch = mpu.getAngleX();   // inclinação frente/trás (graus)
+    float roll  = mpu.getAngleY();   // inclinação esquerda/direita (graus)
+
+    // Calcular novo offset de pupila
+    int8_t newPX = (int8_t)constrain(roll  * 0.18f, -6.0f, 6.0f);
+    int8_t newPY = (int8_t)constrain(pitch * 0.14f, -5.0f, 5.0f);
+    bool pupilaMoveu = (newPX != eyePX || newPY != eyePY);
+    eyePX = newPX;
+    eyePY = newPY;
+
+    // Detectar face virada pra baixo (dormindo)
+    bool eraDown = facingDown;
+    facingDown   = (pitch > TILT_DOWN || pitch < -TILT_DOWN);
+
+    // Detectar shake — Δ aceleração entre duas leituras
+    static float prevAX = 0.0f, prevAY = 0.0f, prevAZ = 1.0f;
+    float dA = fabsf(mpu.getAccX() - prevAX)
+             + fabsf(mpu.getAccY() - prevAY)
+             + fabsf(mpu.getAccZ() - prevAZ);
+    prevAX = mpu.getAccX();
+    prevAY = mpu.getAccY();
+    prevAZ = mpu.getAccZ();
+
+    bool emShake = (now < shakeUntil);
+    if (dA > SHAKE_THR && !emShake && !facingDown) {
+        shakeUntil = now + SHAKE_HOLD;
+        emShake    = true;
+    }
+
+    // Só redesenha se algo mudou e não está piscando nem no overlay de info
+    bool mudou = pupilaMoveu || (facingDown != eraDown) || emShake;
+    if (!mudou || inBlink || !oledOk) return;
+    if (now < infoUntil) return;   // overlay de info tem prioridade
+
+    if (emShake) {
+        renderFace(FACE_SOFTAP, false, "!!");
+    } else if (facingDown) {
+        renderFace(FACE_SLEEP, false, "ZzZz");
+    } else {
+        renderFace(curFace, false, curLabel);
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BLOCO 5D — Botão touch TTP223
+//
+// Sensor capacitivo TTP223 em D6 (GPIO12): saída HIGH quando tocado.
+//
+// Toque curto (< 1 s)  → overlay de info por 3 s (heap / VCC / uptime / ID)
+// Toque longo (≥ 1 s)  → fecha overlay, volta para face atual
+// ═══════════════════════════════════════════════════════════════════════════
+
+static void renderInfoScreen() {
+    oled.clearDisplay();
+    oled.setTextSize(1);
+    oled.setTextColor(WHITE);
+
+    // Cabeçalho
+    oled.setCursor(18, 2);
+    oled.print(F("V0RTEX DONGLE"));
+    oled.drawFastHLine(0, 13, OLED_W, WHITE);
+
+    // Heap livre
+    oled.setCursor(2, 17);
+    oled.print(F("Heap: "));
+    oled.print(ESP.getFreeHeap());
+    oled.print(F(" B"));
+
+    // Tensão de alimentação (mV → X.XX V)
+    oled.setCursor(2, 28);
+    oled.print(F("VCC:  "));
+    uint16_t vcc = ESP.getVcc();
+    oled.print(vcc / 1000);
+    oled.print('.');
+    uint16_t dec = (vcc % 1000) / 10;
+    if (dec < 10) oled.print('0');
+    oled.print(dec);
+    oled.print(F(" V"));
+
+    // Uptime
+    oled.setCursor(2, 39);
+    oled.print(F("UP:   "));
+    oled.print((millis() - bootTime) / 1000UL);
+    oled.print(F(" s"));
+
+    // Chip ID (primeiros 12 chars do fingerprint)
+    oled.setCursor(2, 50);
+    oled.print(F("ID: "));
+    oled.print(chipFingerprint.substring(0, 12));
+
+    oled.drawRoundRect(0, 0, OLED_W, OLED_H, 4, WHITE);
+    oled.display();
+}
+
+static void touchSetup() {
+    pinMode(TOUCH_PIN, INPUT);
+}
+
+void touchTick() {
+    if (!oledOk) return;
+    uint32_t now  = millis();
+    bool     high = (digitalRead(TOUCH_PIN) == HIGH);
+
+    if (high && !touchWasHigh) {
+        // Borda de subida — registra início do toque
+        touchPressAt = now;
+        touchWasHigh = true;
+    } else if (!high && touchWasHigh) {
+        // Borda de descida — processa duração
+        uint32_t dur = now - touchPressAt;
+        touchWasHigh = false;
+
+        if (dur >= TOUCH_DEBOUNCE) {
+            if (dur < TOUCH_LONG_MS) {
+                // Toque curto → abre overlay de info
+                infoUntil = now + INFO_HOLD;
+                renderInfoScreen();
+            } else {
+                // Toque longo → fecha overlay
+                infoUntil = 0;
+                renderFace(curFace, false, curLabel);
+            }
+        }
+    }
+
+    // Atualiza overlay de info periodicamente enquanto ativo
+    if (now < infoUntil && !inBlink && (now % 1000UL < MPU_READ_MS)) {
+        renderInfoScreen();
     }
 }
 
@@ -1019,6 +1238,8 @@ void setup() {
     Serial.println(F("}"));
 
     oledSetup();                        // inicializa display — já exibe FACE_BOOT
+    mpuSetup();                         // calibra MPU6050 (~1 s) — ignora se ausente
+    touchSetup();                       // configura pino do TTP223
     softWdtFeed();
 
     // ── Wi-Fi ──────────────────────────────────────────────────────────────
@@ -1101,6 +1322,8 @@ void loop() {
     }
 
     oledTick();
+    mpuTick();
+    touchTick();
     softWdtCheck();
     yield();
 }

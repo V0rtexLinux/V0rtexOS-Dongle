@@ -15,7 +15,7 @@
  * ║  Flash : 4 MB  (Tools → Flash Size → "4MB (FS:2MB)")                  ║
  * ║  Libs  : ESP8266WiFi, ESP8266HTTPClient, WiFiClientSecureBearSSL,      ║
  * ║          LittleFS, Ticker  — todas no ESP8266 Arduino core ≥ 3.1      ║
- * ║  OLED  : Adafruit SSD1306 + Adafruit GFX Library (Library Manager)    ║
+ * ║  OLED  : Adafruit SSD1306 + Adafruit GFX + FluxGarage RoboEyes        ║
  * ║  MPU6050: MPU6050_light by rfetick (Library Manager)                  ║
  * ║  Pinos OLED : SDA→D2(GPIO4) SCL→D1(GPIO5) VCC→3.3V GND→GND          ║
  * ║  Pinos MPU  : SDA→D2(GPIO4) SCL→D1(GPIO5) VCC→3.3V GND→GND AD0→GND  ║
@@ -53,9 +53,9 @@
 #include <bearssl/bearssl_hash.h>  // SHA-256 nativo do BearSSL (sem biblioteca extra)
 #include "v0rtex_types.h"     // LedState, FaceState, WifiCredential, RtcData — ANTES dos protótipos
 #include <Wire.h>
-#include <math.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
+#include <FluxGarage_RoboEyes.h>
 #include <MPU6050_light.h>
 
 ADC_MODE(ADC_VCC)             // ADC interno mede Vcc do chip; desabilita pino A0
@@ -125,26 +125,19 @@ static ESP8266WebServer apServer(80);
 static String           pendingConfig;
 static bool             configReceived = false;
 
-// ── OLED / Rosto ──────────────────────────────────────────────────────────
+// ── OLED / RoboEyes ───────────────────────────────────────────────────────
 #define OLED_SDA   4      // D2 no NodeMCU
 #define OLED_SCL   5      // D1 no NodeMCU
 #define OLED_W   128
 #define OLED_H    64
 #define OLED_ADDR 0x3C
 #define OLED_RST  (-1)
-#define EYE_Y     26      // centro vertical dos olhos
-#define EYE_L_X   38      // olho esquerdo
-#define EYE_R_X   90      // olho direito
-#define EYE_R     12      // raio do olho aberto
-#define PUP_R      5      // raio da pupila
 
-static Adafruit_SSD1306 oled(OLED_W, OLED_H, &Wire, OLED_RST);
-static bool              oledOk      = false;
-static FaceState         curFace     = FACE_BOOT;
-static const char*       curLabel    = "BOOT";
-static bool              inBlink     = false;
-static uint32_t          nextBlinkAt = 0;
-static uint32_t          blinkEndAt  = 0;
+static Adafruit_SSD1306             oled(OLED_W, OLED_H, &Wire, OLED_RST);
+static RoboEyes<Adafruit_SSD1306>   eyes(oled);
+static bool                         oledOk   = false;
+static FaceState                    curFace  = FACE_BOOT;
+static const char*                  curLabel = "BOOT";
 
 // ── MPU6050 / Movimento ───────────────────────────────────────────────────
 // Compartilha o barramento I2C com o OLED (SDA=D2, SCL=D1).
@@ -158,10 +151,8 @@ static uint32_t          blinkEndAt  = 0;
 
 static MPU6050   mpu(Wire);
 static bool      mpuOk        = false;
-static int8_t    eyePX        = 0;     // offset horizontal da pupila (pixels)
-static int8_t    eyePY        = 0;     // offset vertical   da pupila (pixels)
 static uint32_t  nextMpuRead  = 0;
-static uint32_t  shakeUntil   = 0;    // millis() até restaurar face normal
+static uint32_t  shakeUntil   = 0;    // debounce: ms até permitir novo shake
 static bool      facingDown   = false;
 
 // ── Botão touch TTP223 ────────────────────────────────────────────────────
@@ -258,188 +249,107 @@ void blinkN(uint8_t n) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// BLOCO 5B — ROSTO OLED (SSD1306 128×64)
+// BLOCO 5B — ROSTO ROBOEYES (SSD1306 128×64)
 //
-// Ligações (NodeMCU / Wemos D1 Mini):
-//   SDA → D2 (GPIO4)   SCL → D1 (GPIO5)   VCC → 3.3V   GND → GND
+// Usa "FluxGarage RoboEyes" (Library Manager) — olhos animados suaves.
+// Compartilha o barramento I2C do OLED — sem pinos extras.
 //
-// Instale pelo Library Manager do Arduino IDE:
-//   "Adafruit SSD1306"  +  "Adafruit GFX Library"
-//
-// Estados do rosto:
-//   FACE_BOOT     — olhinhos de ponto   · ·   (acordando)
-//   FACE_WIFI     — olhos normais       O O   (procurando Wi-Fi)
-//   FACE_DOWNLOAD — olhos pra baixo     ↓ ↓   (baixando config)
-//   FACE_OK       — olhos felizes       ^ ^   (autorizado!)
-//   FACE_SOFTAP   — arregalados + sobrancelhas  (aguardando config)
-//   FACE_ERROR    — olhos X             x x   (erro fatal)
+// Mapeamento FaceState → RoboEyes:
+//   FACE_BOOT     → DEFAULT + auto-piscada
+//   FACE_WIFI     → DEFAULT + idle (olhos vagando) + auto-piscada
+//   FACE_DOWNLOAD → TIRED  + posição S + auto-piscada lenta
+//   FACE_OK       → HAPPY  + curiosidade + auto-piscada
+//   FACE_SOFTAP   → DEFAULT + curiosidade + idle rápido
+//   FACE_ERROR    → ANGRY  + sweat drops
+//   FACE_SLEEP    → TIRED  + olhos fechados (ESP de cabeça pra baixo)
+//   FACE_IDLE     → DEFAULT + idle + auto-piscada
 // ═══════════════════════════════════════════════════════════════════════════
 
-// ── Primitivas de olho ───────────────────────────────────────────────────
-
-static void drawEyeOpen(int16_t cx, int16_t cy) {
-    oled.fillCircle(cx, cy, EYE_R, WHITE);
-    // Pupila segue o tilt do MPU6050 — offset limitado para não sair do olho
-    static const int8_t MAX_OFF = EYE_R - PUP_R - 1;
-    int16_t px = cx + constrain((int16_t)eyePX, (int16_t)(-MAX_OFF), (int16_t)(MAX_OFF));
-    int16_t py = cy + constrain((int16_t)eyePY, (int16_t)(-MAX_OFF), (int16_t)(MAX_OFF));
-    oled.fillCircle(px, py, PUP_R, BLACK);
-}
-
-static void drawEyeBlink(int16_t cx, int16_t cy) {
-    oled.fillRoundRect(cx - EYE_R, cy - 2, EYE_R * 2, 5, 2, WHITE);
-}
-
-static void drawEyeHappy(int16_t cx, int16_t cy) {
-    // Meia-lua superior preenchida — forma de ^ (olho feliz)
-    for (int16_t dx = -EYE_R; dx <= EYE_R; dx++) {
-        int16_t h = (int16_t)sqrt((double)(EYE_R * EYE_R - dx * dx));
-        oled.drawLine(cx + dx, cy - h, cx + dx, cy, WHITE);
-    }
-}
-
-static void drawEyeDead(int16_t cx, int16_t cy) {
-    // Olho X — dois traços cruzados com borda dupla para grossura
-    uint8_t r = EYE_R - 2;
-    oled.drawLine(cx - r,     cy - r,     cx + r,     cy + r,     WHITE);
-    oled.drawLine(cx - r + 1, cy - r,     cx + r,     cy + r - 1, WHITE);
-    oled.drawLine(cx + r,     cy - r,     cx - r,     cy + r,     WHITE);
-    oled.drawLine(cx + r - 1, cy - r,     cx - r,     cy + r - 1, WHITE);
-}
-
-static void drawEyeDot(int16_t cx, int16_t cy) {
-    oled.fillCircle(cx, cy, 4, WHITE);
-}
-
-static void drawEyeDown(int16_t cx, int16_t cy) {
-    // Olho olhando pra baixo: pupila deslocada
-    oled.fillCircle(cx, cy, EYE_R, WHITE);
-    oled.fillCircle(cx, cy + 4, PUP_R, BLACK);
-}
-
-static void drawEyeSleep(int16_t cx, int16_t cy) {
-    // Olho dormindo — três linhas horizontais formando pestana caindo
-    oled.drawFastHLine(cx - EYE_R,     cy,     EYE_R * 2,      WHITE);
-    oled.drawFastHLine(cx - EYE_R + 2, cy + 3, EYE_R * 2 - 4,  WHITE);
-    oled.drawFastHLine(cx - EYE_R + 5, cy + 5, EYE_R * 2 - 10, WHITE);
-}
-
-// ── Renderiza o rosto completo ───────────────────────────────────────────
-
-static void renderFace(FaceState face, bool blink, const char* label) {
-    oled.clearDisplay();
-
-    switch (face) {
-
-        case FACE_BOOT:
-            // Olhinhos de ponto — acabou de acordar
-            drawEyeDot(EYE_L_X, EYE_Y);
-            drawEyeDot(EYE_R_X, EYE_Y);
-            break;
-
-        case FACE_WIFI:
-        case FACE_IDLE:
-            // Olhos normais com piscada automática
-            if (blink) { drawEyeBlink(EYE_L_X, EYE_Y); drawEyeBlink(EYE_R_X, EYE_Y); }
-            else        { drawEyeOpen (EYE_L_X, EYE_Y); drawEyeOpen (EYE_R_X, EYE_Y); }
-            break;
-
-        case FACE_DOWNLOAD:
-            // Olhos olhando para baixo — buscando config
-            if (blink) { drawEyeBlink(EYE_L_X, EYE_Y); drawEyeBlink(EYE_R_X, EYE_Y); }
-            else        { drawEyeDown (EYE_L_X, EYE_Y); drawEyeDown (EYE_R_X, EYE_Y); }
-            break;
-
-        case FACE_OK:
-            // Olhos felizes em arco ^ ^ — autorizado!
-            if (blink) { drawEyeBlink(EYE_L_X, EYE_Y); drawEyeBlink(EYE_R_X, EYE_Y); }
-            else        { drawEyeHappy(EYE_L_X, EYE_Y); drawEyeHappy(EYE_R_X, EYE_Y); }
-            break;
-
-        case FACE_SOFTAP:
-            // Olhos bem abertos com sobrancelhas levantadas — "que é isso?!"
-            drawEyeOpen(EYE_L_X, EYE_Y);
-            drawEyeOpen(EYE_R_X, EYE_Y);
-            oled.drawLine(EYE_L_X - EYE_R + 2, EYE_Y - EYE_R - 4,
-                          EYE_L_X + EYE_R - 2, EYE_Y - EYE_R - 7, WHITE);
-            oled.drawLine(EYE_R_X - EYE_R + 2, EYE_Y - EYE_R - 4,
-                          EYE_R_X + EYE_R - 2, EYE_Y - EYE_R - 7, WHITE);
-            break;
-
-        case FACE_SLEEP:
-            // Olhos dormindo — ESP virado pra baixo
-            drawEyeSleep(EYE_L_X, EYE_Y);
-            drawEyeSleep(EYE_R_X, EYE_Y);
-            break;
-
-        case FACE_ERROR:
-        default:
-            // Olhos X — algo deu muito errado
-            drawEyeDead(EYE_L_X, EYE_Y);
-            drawEyeDead(EYE_R_X, EYE_Y);
-            break;
-    }
-
-    // Rótulo de status na parte inferior
-    if (label && *label) {
-        oled.setTextSize(1);
-        oled.setTextColor(WHITE);
-        int16_t lx = (OLED_W - (int16_t)(strlen(label) * 6)) / 2;
-        oled.setCursor(lx < 0 ? 0 : lx, 53);
-        oled.print(label);
-    }
-
-    // Moldura arredondada
-    oled.drawRoundRect(0, 0, OLED_W, OLED_H, 4, WHITE);
-    oled.display();
-}
 
 // ── Inicializa o display ─────────────────────────────────────────────────
 
 static void oledSetup() {
     Wire.begin(OLED_SDA, OLED_SCL);
-    if (!oled.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) return;  // sem display — ignora
-    oledOk      = true;
-    nextBlinkAt = millis() + 4000UL;
-    oled.setTextWrap(false);
-    renderFace(FACE_BOOT, false, "BOOT");
+    Wire.setClock(400000L);                           // 400 kHz para animações mais suaves
+    if (!oled.begin(SSD1306_SWITCHCAPVCC, OLED_ADDR)) return;
+    oledOk = true;
+    eyes.begin(OLED_W, OLED_H, 30);                  // 30 FPS
+    eyes.setDisplayColors(0, 1);                      // fundo preto, olhos brancos
+    eyes.setWidth(28, 28);
+    eyes.setHeight(28, 28);
+    eyes.setBorderradius(8, 8);
+    eyes.setSpacebetween(14);
+    eyes.setAutoblinker(ON, 3, 2);
+    eyes.setIdleMode(ON, 4, 2);
 }
 
 // ── Troca a expressão do rosto ───────────────────────────────────────────
 
 void setFace(FaceState face, const char* label) {
     if (!oledOk) return;
-    curFace     = face;
-    curLabel    = label;
-    inBlink     = false;
-    nextBlinkAt = millis() + 3000UL;
-    renderFace(face, false, label);
+    curFace  = face;
+    curLabel = label;
+
+    // Reseta modos automáticos antes de aplicar o novo estado
+    eyes.setAutoblinker(OFF, 0, 0);
+    eyes.setIdleMode(OFF, 0, 0);
+    eyes.setSweat(OFF);
+    eyes.setCuriosity(OFF);
+    eyes.setHFlicker(OFF, 0);
+    eyes.setVFlicker(OFF, 0);
+    eyes.setPosition(DEFAULT);
+    eyes.open();
+
+    switch (face) {
+        case FACE_BOOT:
+            eyes.setMood(DEFAULT);
+            eyes.setAutoblinker(ON, 4, 2);
+            break;
+
+        case FACE_WIFI:
+        case FACE_IDLE:
+            eyes.setMood(DEFAULT);
+            eyes.setAutoblinker(ON, 3, 2);
+            eyes.setIdleMode(ON, 4, 2);
+            break;
+
+        case FACE_DOWNLOAD:
+            eyes.setMood(TIRED);
+            eyes.setPosition(S);
+            eyes.setAutoblinker(ON, 5, 2);
+            break;
+
+        case FACE_OK:
+            eyes.setMood(HAPPY);
+            eyes.setAutoblinker(ON, 3, 2);
+            eyes.setCuriosity(ON);
+            break;
+
+        case FACE_SOFTAP:
+            eyes.setMood(DEFAULT);
+            eyes.setCuriosity(ON);
+            eyes.setIdleMode(ON, 2, 1);
+            eyes.setAutoblinker(ON, 3, 1);
+            break;
+
+        case FACE_ERROR:
+            eyes.setMood(ANGRY);
+            eyes.setSweat(ON);
+            break;
+
+        case FACE_SLEEP:
+            eyes.setMood(TIRED);
+            eyes.close();
+            break;
+    }
 }
 
-// ── Chamada no loop() — piscada automática não-bloqueante ────────────────
-// Respeita infoUntil: não pisca durante overlay de info ou shake.
+// ── Chamada no loop() — atualiza animação RoboEyes (30 FPS interno) ──────
 
-void oledTick() {
+void eyesTick() {
     if (!oledOk) return;
-    uint32_t now = millis();
-
-    // Overlay de info ou shake: não pisca
-    if (now < infoUntil || now < shakeUntil) return;
-
-    if (!inBlink) {
-        if (now >= nextBlinkAt) {
-            inBlink    = true;
-            blinkEndAt = now + 150UL;
-            renderFace(curFace, true, curLabel);
-        }
-    } else {
-        if (now >= blinkEndAt) {
-            inBlink     = false;
-            // Próxima piscada em 3-5 s com leve variação aleatória
-            nextBlinkAt = now + 3000UL + (uint32_t)(ESP.getChipId() & 0x7FFUL);
-            renderFace(curFace, false, curLabel);
-        }
-    }
+    if (millis() < infoUntil) return;   // não anima durante overlay de info
+    eyes.update();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -452,19 +362,26 @@ void oledTick() {
 //   "MPU6050_light" by rfetick
 //
 // Efeitos em tempo real (~12 Hz, não-bloqueante):
-//   Tilt esquerda/direita → pupila desloca na horizontal
-//   Tilt frente/trás      → pupila desloca na vertical
-//   Shake brusco          → face surpresa "!!" por 700 ms
-//   ESP de cabeça pra baixo → face dormindo "ZzZz"
+//   Tilt esquerda/direita → eyes.setPosition(W/E/NW/NE/SW/SE)
+//   Tilt frente/trás      → eyes.setPosition(N/S)
+//   Shake brusco          → eyes.anim_confused() (olhos tremem)
+//   ESP de cabeça pra baixo → TIRED + eyes.close()
 // ═══════════════════════════════════════════════════════════════════════════
 
 static void mpuSetup() {
     byte st = mpu.begin();
     if (st != 0) return;          // sem MPU6050 ou falha I2C — ignora
-    renderFace(curFace, false, "CALIBR...");
+    if (oledOk) {
+        oled.clearDisplay();
+        oled.setTextSize(1);
+        oled.setTextColor(WHITE);
+        oled.setCursor(24, 28);
+        oled.print(F("MPU CALIBR..."));
+        oled.display();
+    }
     mpu.calcOffsets();            // ~1 s de calibração (ESP deve estar em repouso)
     mpuOk = true;
-    renderFace(curFace, false, curLabel);
+    if (oledOk) eyes.drawEyes();
 }
 
 void mpuTick() {
@@ -477,16 +394,36 @@ void mpuTick() {
     float pitch = mpu.getAngleX();   // inclinação frente/trás (graus)
     float roll  = mpu.getAngleY();   // inclinação esquerda/direita (graus)
 
-    // Calcular novo offset de pupila
-    int8_t newPX = (int8_t)constrain(roll  * 0.18f, -6.0f, 6.0f);
-    int8_t newPY = (int8_t)constrain(pitch * 0.14f, -5.0f, 5.0f);
-    bool pupilaMoveu = (newPX != eyePX || newPY != eyePY);
-    eyePX = newPX;
-    eyePY = newPY;
+    if (now < infoUntil) return;   // overlay de info tem prioridade
+
+    // Mapear tilt para direção cardinal dos olhos (RoboEyes setPosition)
+    bool tUp    = pitch < -20.0f;
+    bool tDown  = pitch >  20.0f;
+    bool tLeft  = roll  < -20.0f;
+    bool tRight = roll  >  20.0f;
+    unsigned char newPos = DEFAULT;
+    if      (tUp   && tLeft)  newPos = NW;
+    else if (tUp   && tRight) newPos = NE;
+    else if (tDown && tLeft)  newPos = SW;
+    else if (tDown && tRight) newPos = SE;
+    else if (tUp)             newPos = N;
+    else if (tDown)           newPos = S;
+    else if (tLeft)           newPos = W;
+    else if (tRight)          newPos = E;
+
+    static unsigned char lastPos = DEFAULT;
+    if (newPos != lastPos && oledOk && !facingDown) {
+        eyes.setPosition(newPos);
+        lastPos = newPos;
+    }
 
     // Detectar face virada pra baixo (dormindo)
     bool eraDown = facingDown;
     facingDown   = (pitch > TILT_DOWN || pitch < -TILT_DOWN);
+    if (facingDown != eraDown && oledOk) {
+        if (facingDown) { eyes.setMood(TIRED); eyes.close(); }
+        else            { setFace(curFace, curLabel); lastPos = DEFAULT; }
+    }
 
     // Detectar shake — Δ aceleração entre duas leituras
     static float prevAX = 0.0f, prevAY = 0.0f, prevAZ = 1.0f;
@@ -498,22 +435,9 @@ void mpuTick() {
     prevAZ = mpu.getAccZ();
 
     bool emShake = (now < shakeUntil);
-    if (dA > SHAKE_THR && !emShake && !facingDown) {
+    if (dA > SHAKE_THR && !emShake && !facingDown && oledOk) {
         shakeUntil = now + SHAKE_HOLD;
-        emShake    = true;
-    }
-
-    // Só redesenha se algo mudou e não está piscando nem no overlay de info
-    bool mudou = pupilaMoveu || (facingDown != eraDown) || emShake;
-    if (!mudou || inBlink || !oledOk) return;
-    if (now < infoUntil) return;   // overlay de info tem prioridade
-
-    if (emShake) {
-        renderFace(FACE_SOFTAP, false, "!!");
-    } else if (facingDown) {
-        renderFace(FACE_SLEEP, false, "ZzZz");
-    } else {
-        renderFace(curFace, false, curLabel);
+        eyes.anim_confused();
     }
 }
 
@@ -594,13 +518,13 @@ void touchTick() {
             } else {
                 // Toque longo → fecha overlay
                 infoUntil = 0;
-                renderFace(curFace, false, curLabel);
+                if (oledOk) eyes.drawEyes();
             }
         }
     }
 
-    // Atualiza overlay de info periodicamente enquanto ativo
-    if (now < infoUntil && !inBlink && (now % 1000UL < MPU_READ_MS)) {
+    // Atualiza overlay de info a cada segundo enquanto ativo
+    if (now < infoUntil && (now % 1000UL < MPU_READ_MS)) {
         renderInfoScreen();
     }
 }
@@ -1321,7 +1245,7 @@ void loop() {
         sendHeartbeat();
     }
 
-    oledTick();
+    eyesTick();
     mpuTick();
     touchTick();
     softWdtCheck();
